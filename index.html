@@ -1,85 +1,64 @@
-
 <!DOCTYPE html>
 <html lang="it">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>DEFILADE | Tactical RTS</title>
-
     <link rel="stylesheet" href="css/style.css">
-
     <script type="importmap">
-    {
-        "imports": {
-            "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
-        }
-    }
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
     </script>
 </head>
-
 <body>
-
     <div id="game-container"></div>
+    <canvas id="overlay"></canvas>
 
-    <div id="interface">
-
+    <div id="ui">
         <header class="topbar">
-            <div class="brand">
-                DEFILADE
-                <span>TACTICAL SIMULATION</span>
-            </div>
-
-            <div class="status">
-                <span class="status-dot"></span>
-                <span id="game-status">OBIETTIVO: CONQUISTA LA BASE NEMICA</span>
-            </div>
+            <div class="brand">DEFILADE<span>SIMULAZIONE TATTICA</span></div>
+            <div id="match-time">00:00</div>
+            <div class="status"><span class="status-dot"></span><span id="game-status">OBIETTIVO: CONQUISTA LA BASE NEMICA</span></div>
         </header>
 
-        <section class="unit-counter">
-            <span>UNITÀ SELEZIONATE</span>
-            <strong id="selected-count">0</strong>
-
-            <span class="formation-title">FORMAZIONE ATTIVA</span>
-            <strong id="formation-name" class="formation-value">LINEA</strong>
+        <section class="panel bases">
+            <div class="row"><span>BASE ALLEATA (assalto nemico)</span><div class="bar"><i id="blue-capture"></i></div></div>
+            <div class="row"><span>BASE NEMICA (nostra conquista)</span><div class="bar"><i id="red-capture"></i></div></div>
+            <div class="row small"><span>UNITÀ ALLEATE / NEMICHE</span><span id="units">0 / 0</span></div>
         </section>
 
-        <section class="base-labels">
-            <strong>BASE ALLEATA</strong>
-            <span>→ CAMPO NEMICO</span>
+        <section class="panel selection">
+            <span>SELEZIONATE</span><strong id="selected-count">0</strong>
+            <span>FORMAZIONE (tasti 1-3)</span><strong id="formation-name">LINEA</strong>
         </section>
 
-        <section class="help-panel">
-            <div><kbd>CLICK</kbd> Seleziona unità</div>
-            <div><kbd>SHIFT</kbd> Selezione multipla</div>
-            <div><kbd>DESTRO</kbd> Ordine di movimento</div>
-            <div><kbd>WASD</kbd> Sposta telecamera</div>
-            <div><kbd>CLIC + TRASCINA</kbd> Ruota telecamera</div>
-            <div><kbd>ROTELLINA</kbd> Zoom</div>
+        <section class="panel log"><ul id="event-log"></ul></section>
 
-            <div><kbd>1</kbd> Formazione linea</div>
-            <div><kbd>2</kbd> Formazione colonna</div>
-            <div><kbd>3</kbd> Formazione cuneo</div>
-
+        <section class="panel help">
+            <div><kbd>CLICK</kbd> Seleziona · <kbd>SHIFT</kbd> Aggiungi</div>
+            <div><kbd>TRASCINA</kbd> Selezione a riquadro</div>
+            <div><kbd>DESTRO</kbd> Muovi · su nemico = attacca</div>
+            <div><kbd>H</kbd> Tieni posizione · <kbd>X</kbd> Ferma</div>
+            <div><kbd>G</kbd> Avanzata automatica on/off</div>
+            <div><kbd>WASD</kbd> Muovi camera · <kbd>Q E</kbd> Ruota</div>
+            <div><kbd>TASTO CENTRALE</kbd> Orbita · <kbd>ROTELLA</kbd> Zoom</div>
         </section>
 
-        <div class="bottom-bar">
+        <footer class="bottombar">
             <span>OPERAZIONE: FIELD TEST</span>
-            <span id="game-coordinates">X: 0 | Z: 0</span>
-        </div>
-
+            <span id="coords">X: 0 | Z: 0</span>
+        </footer>
     </div>
 
     <div id="match-result" class="match-result" hidden>
         <div class="match-card">
-            <span class="match-kicker">FINE OPERAZIONE</span>
+            <span class="kicker">FINE OPERAZIONE</span>
             <h1 id="match-title">VITTORIA</h1>
-            <p id="match-copy">La base nemica è stata conquistata.</p>
+            <p id="match-copy"></p>
+            <p id="match-stats" class="stats"></p>
             <button id="restart-game" type="button">NUOVA PARTITA</button>
         </div>
     </div>
 
     <script type="module" src="js/main.js"></script>
-
 </body>
 </html>

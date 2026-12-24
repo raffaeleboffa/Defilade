@@ -1,210 +1,102 @@
-
 import * as THREE from 'three';
-
 import { createCamera } from './camera.js';
-import { createTerrain } from './terrain.js';
-import { createSoldiers } from './soldiers.js';
-import { createControls } from './controls.js';
+import { buildWorld } from './world.js';
 import { createNavigation } from './navigation.js';
-import { createMovement } from './movement.js';
-
-// ======================================
-// INIZIALIZZAZIONE
-// ======================================
+import { createSoldier, animateSoldier } from './soldier.js';
+import { createEffects } from './effects.js';
+import { createHUD } from './hud.js';
+import { createMatch } from './match.js';
+import { createControls } from './controls.js';
+import { updateAI } from './ai.js';
+import { updateMovement } from './movement.js';
+import { TEAM_UNITS, BASES } from './config.js';
 
 const container = document.getElementById('game-container');
 
-window.addEventListener('gameover', event => {
-    const overlay = document.getElementById('match-result');
-    const result = event.detail.winner;
-    const elimination = event.detail.reason === 'elimination';
-    const draw = result === 'draw';
-    const won = result === 'blue';
-    document.getElementById('match-title').textContent = draw ? 'PAREGGIO' : won ? 'VITTORIA' : 'SCONFITTA';
-    document.getElementById('match-copy').textContent = draw
-        ? elimination ? 'Entrambe le squadre sono state eliminate.' : 'Le due basi sono state conquistate nello stesso momento.'
-        : won
-            ? elimination ? 'La squadra nemica è stata eliminata.' : 'La base nemica è stata conquistata.'
-            : elimination ? 'La tua squadra è stata eliminata.' : 'La base alleata è stata conquistata.';
-    overlay.hidden = false;
-});
-
-document.getElementById('restart-game').addEventListener('click', () => window.location.reload());
-
-const scene = new THREE.Scene();
-
-scene.background = new THREE.Color(0x929b8d);
-scene.fog = new THREE.Fog(0x929b8d, 150, 300);
-
-// Telecamera
-const cameraSystem = createCamera();
-const camera = cameraSystem.camera;
-
-// Rendering
-const renderer = new THREE.WebGLRenderer({
-    antialias: true
-});
-
-renderer.setSize(window.innerWidth, window.innerHeight);
-
-renderer.setPixelRatio(
-    Math.min(window.devicePixelRatio, 1.5)
-);
-
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 container.appendChild(renderer.domElement);
 
-// ======================================
-// ILLUMINAZIONE
-// ======================================
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xa6ae9c);
+scene.fog = new THREE.Fog(0xa6ae9c, 120, 240);
 
-const ambient = new THREE.HemisphereLight(
-    0xe2e8d8,
-    0x4a5140,
-    2
-);
-
-scene.add(ambient);
-
-const sun = new THREE.DirectionalLight(
-    0xffe6bb,
-    3
-);
-
-sun.position.set(-15, 30, 15);
+scene.add(new THREE.HemisphereLight(0xe8eedb, 0x4a4f3a, 1.6));
+const sun = new THREE.DirectionalLight(0xffe2b0, 2.6);
+sun.position.set(-20, 45, 25);
 sun.castShadow = true;
-
-sun.shadow.mapSize.set(1024, 1024);
-
-sun.shadow.camera.left = -30;
-sun.shadow.camera.right = 30;
-sun.shadow.camera.top = 30;
-sun.shadow.camera.bottom = -30;
-
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 150 });
+sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.02;
 scene.add(sun);
 
-// ======================================
-// MONDO
-// ======================================
+const cam = createCamera(innerWidth / innerHeight);
+const world = buildWorld(scene);
+const nav = createNavigation(world);
+const effects = createEffects(scene);
 
-const terrain = createTerrain(scene);
+const game = {
+    scene, world, nav, effects,
+    camera: cam.camera, cam,
+    ground: world.ground,
+    soldiers: [], selection: [], reserved: new Map(),
+    time: 0, formation: 'line', autoAdvance: false, dragBox: null,
+    stats: { blue: { kills: 0, lost: 0 }, red: { kills: 0, lost: 0 } },
+};
 
-const ground = terrain.ground;
+const hud = createHUD(game);
+game.hud = hud;
+game.log = (text, kind) => hud.log(text, kind);
 
-const soldiers = createSoldiers(scene);
+const match = createMatch(game);
+const controls = createControls(game, renderer.domElement);
 
-// ======================================
-// NAVIGAZIONE E MOVIMENTO
-// ======================================
-
-const navigation = createNavigation(terrain.obstacles);
-
-const movement = createMovement(
-    soldiers,
-    navigation,
-    scene,
-    terrain.obstacleMeshes,
-    terrain.obstacles
-);
-
-// ======================================
-// CONTROLLI
-// ======================================
-
-createControls(
-    renderer,
-    camera,
-    ground,
-    soldiers,
-    movement,
-    cameraSystem
-);
-
-// ======================================
-// TELECAMERA
-// ======================================
-
-const keys = {};
-
-window.addEventListener('keydown', event => {
-    keys[event.key.toLowerCase()] = true;
-});
-
-window.addEventListener('keyup', event => {
-    keys[event.key.toLowerCase()] = false;
-});
-
-renderer.domElement.addEventListener('wheel', event => {
-
-    event.preventDefault();
-
-    cameraSystem.changeZoom(event.deltaY);
-
-}, { passive: false });
-
-// ======================================
-// MOVIMENTO TELECAMERA
-// ======================================
-
-function updateCamera(delta) {
-
-    const speed = 24 * delta;
-
-    let x = 0;
-    let z = 0;
-
-    if (keys['w']) z += speed;
-    if (keys['s']) z -= speed;
-    if (keys['a']) x -= speed;
-    if (keys['d']) x += speed;
-
-    if (x !== 0 || z !== 0) {
-        const length = Math.hypot(x, z);
-        x /= length;
-        z /= length;
-        x *= speed;
-        z *= speed;
-        cameraSystem.move(x, z);
+let id = 0;
+function spawn(team) {
+    const dir = team === 'blue' ? 1 : -1;
+    const base = BASES[team];
+    for (let i = 0; i < TEAM_UNITS; i++) {
+        const rank = Math.floor(i / 4), col = i % 4;
+        const x = base.x - dir * (1.5 + rank * 1.8);
+        const z = (col - 1.5) * 1.6;
+        const facing = team === 'blue' ? Math.PI / 2 : -Math.PI / 2;
+        game.soldiers.push(createSoldier(scene, team, id++, x, z, facing));
     }
 }
+spawn('blue');
+spawn('red');
 
-// ======================================
-// GAME LOOP
-// ======================================
+game.log('Operazione avviata. Seleziona le unità con il click o trascinando.');
 
-const clock = new THREE.Clock();
+let last = performance.now();
+function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
 
-function animate() {
-
-    requestAnimationFrame(animate);
-
-    const delta = Math.min(clock.getDelta(), 0.05);
-
-    updateCamera(delta);
-
-    movement.update(delta);
-
-    renderer.render(scene, camera);
+    controls.update(dt);
+    match.update(dt);
+    if (match.state.running) {
+        for (const s of game.soldiers) updateAI(game, s, dt);
+    }
+    updateMovement(game, dt);
+    for (const s of game.soldiers) animateSoldier(s, dt);
+    effects.update(dt);
+    controls.prune();
+    hud.update(match);
+    hud.draw();
+    renderer.render(scene, cam.camera);
 }
-
-animate();
-
-// ======================================
-// RESIZE
-// ======================================
+requestAnimationFrame(frame);
 
 window.addEventListener('resize', () => {
-
-    camera.aspect = window.innerWidth / window.innerHeight;
-
-    camera.updateProjectionMatrix();
-
-    renderer.setSize(
-        window.innerWidth,
-        window.innerHeight
-    );
+    renderer.setSize(innerWidth, innerHeight);
+    cam.resize(innerWidth / innerHeight);
 });
-
-console.log('DEFILADE PROTOTYPE - NAVIGATION ENABLED');

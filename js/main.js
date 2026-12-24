@@ -1,102 +1,76 @@
 import * as THREE from 'three';
 import { createCamera } from './camera.js';
-import { buildWorld } from './world.js';
+import { buildWorld, heightAt } from './world.js';
 import { createNavigation } from './navigation.js';
-import { createSoldier, animateSoldier } from './soldier.js';
+import { animateSoldier } from './soldier.js';
 import { createEffects } from './effects.js';
 import { createHUD } from './hud.js';
 import { createMatch } from './match.js';
 import { createControls } from './controls.js';
 import { updateAI } from './ai.js';
 import { updateMovement } from './movement.js';
-import { TEAM_UNITS, BASES } from './config.js';
-
-const container = document.getElementById('game-container');
+import { createTactics } from './tactics.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-container.appendChild(renderer.domElement);
+document.getElementById('game-container').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xa6ae9c);
-scene.fog = new THREE.Fog(0xa6ae9c, 120, 240);
-
-scene.add(new THREE.HemisphereLight(0xe8eedb, 0x4a4f3a, 1.6));
-const sun = new THREE.DirectionalLight(0xffe2b0, 2.6);
-sun.position.set(-20, 45, 25);
+scene.background = new THREE.Color(0xa9b4ac);
+scene.fog = new THREE.Fog(0xa9b4ac, 130, 330);
+scene.add(new THREE.HemisphereLight(0xe8eedb, 0x4a4f3a, 1.5));
+const sun = new THREE.DirectionalLight(0xffdca8, 2.6);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 150 });
-sun.shadow.camera.updateProjectionMatrix();
-sun.shadow.bias = -0.0005;
-sun.shadow.normalBias = 0.02;
-scene.add(sun);
+Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 220 });
+scene.add(sun, sun.target);
 
 const cam = createCamera(innerWidth / innerHeight);
 const world = buildWorld(scene);
-const nav = createNavigation(world);
-const effects = createEffects(scene);
+const fx = createEffects(scene);
+const lift = v => v.clone().setY(v.y + heightAt(v.x, v.z));
+const effects = { ...fx, tracer: (a, b, c) => fx.tracer(lift(a), lift(b), c), impact: (p, c) => fx.impact(lift(p), c) };
 
 const game = {
-    scene, world, nav, effects,
-    camera: cam.camera, cam,
-    ground: world.ground,
-    soldiers: [], selection: [], reserved: new Map(),
+    scene, world, nav: createNavigation(world), effects,
+    camera: cam.camera, cam, canvas: renderer.domElement, ray: new THREE.Raycaster(),
+    ground: world.ground, soldiers: [], selection: [], reserved: new Map(),
     time: 0, formation: 'line', autoAdvance: false, dragBox: null,
     stats: { blue: { kills: 0, lost: 0 }, red: { kills: 0, lost: 0 } },
 };
-
 const hud = createHUD(game);
 game.hud = hud;
 game.log = (text, kind) => hud.log(text, kind);
-
 const match = createMatch(game);
 const controls = createControls(game, renderer.domElement);
-
-let id = 0;
-function spawn(team) {
-    const dir = team === 'blue' ? 1 : -1;
-    const base = BASES[team];
-    for (let i = 0; i < TEAM_UNITS; i++) {
-        const rank = Math.floor(i / 4), col = i % 4;
-        const x = base.x - dir * (1.5 + rank * 1.8);
-        const z = (col - 1.5) * 1.6;
-        const facing = team === 'blue' ? Math.PI / 2 : -Math.PI / 2;
-        game.soldiers.push(createSoldier(scene, team, id++, x, z, facing));
-    }
-}
-spawn('blue');
-spawn('red');
-
-game.log('Operazione avviata. Seleziona le unità con il click o trascinando.');
+const tactics = createTactics(game);
+game.log('Conquista la base nemica. Trincee e alture offrono copertura.');
 
 let last = performance.now();
 function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
-
     controls.update(dt);
     match.update(dt);
     if (match.state.running) {
+        tactics(dt);
         for (const s of game.soldiers) updateAI(game, s, dt);
+        updateMovement(game, dt);
     }
-    updateMovement(game, dt);
-    for (const s of game.soldiers) animateSoldier(s, dt);
+    for (const s of game.soldiers) { animateSoldier(s, dt); s.position.y = heightAt(s.position.x, s.position.z); }
     effects.update(dt);
     controls.prune();
     hud.update(match);
     hud.draw();
+    sun.target.position.copy(cam.target);
+    sun.position.set(cam.target.x - 30, 80, cam.target.z + 35);
     renderer.render(scene, cam.camera);
+    for (const s of game.soldiers) s.position.y = 0; // la logica resta sul piano
 }
 requestAnimationFrame(frame);
-
-window.addEventListener('resize', () => {
-    renderer.setSize(innerWidth, innerHeight);
-    cam.resize(innerWidth / innerHeight);
-});
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); cam.resize(innerWidth / innerHeight); });

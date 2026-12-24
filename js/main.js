@@ -59,10 +59,10 @@ function frame(now) {
     match.update(dt);
     if (match.state.running) {
         tactics(dt);
-        for (const s of game.soldiers) updateAI(game, s, dt);
+        for (const s of game.soldiers) if (!s.userData.busy) updateAI(game, s, dt);
         updateMovement(game, dt);
     }
-    for (const s of game.soldiers) { animateSoldier(s, dt); s.position.y = heightAt(s.position.x, s.position.z); }
+    for (const s of game.soldiers) { animateSoldier(s, dt); s.position.y = heightAt(s.position.x, s.position.z) + (s.userData.carried ? 0.7 : 0); }
     effects.update(dt);
     controls.prune();
     hud.update(match);

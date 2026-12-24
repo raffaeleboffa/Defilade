@@ -4,7 +4,7 @@ import { heightAt } from './world.js';
 export function createCamera(aspect) {
     const camera = new THREE.PerspectiveCamera(45, aspect, 0.5, 600);
     const target = new THREE.Vector3(-80, 0, 0);
-    let zoom = 45, yaw = -Math.PI / 2, pitch = 0.9;
+    let zoom = 28, yaw = -Math.PI / 2, pitch = 0.9;
     const { clamp } = THREE.MathUtils;
     function apply() {
         target.y = heightAt(target.x, target.z);

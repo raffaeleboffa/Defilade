@@ -76,7 +76,7 @@ export function buildWorld(scene) {
     world.ground.receiveShadow = true;
     scene.add(world.ground);
 
-    let seed = 41;
+    let seed = 1 + Math.floor(Math.random() * 1e6);
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < 420; i++) {
         const x = rnd() * 208 - 104, z = rnd() * 208 - 104;
@@ -90,8 +90,23 @@ export function buildWorld(scene) {
             crown.position.set(x, heightAt(x, z) + 3.4, z);
             crown.castShadow = true;
             scene.add(crown);
+            const top = crown.clone();
+            top.position.y += 1.5;
+            top.scale.setScalar(0.7);
+            scene.add(top);
         }
     }
+    const grass = new THREE.InstancedMesh(new THREE.ConeGeometry(0.18, 0.55, 4), mat(0xffffff), 9000);
+    const o = new THREE.Object3D();
+    for (let i = 0; i < 9000; i++) {
+        const x = rnd() * 214 - 107, z = rnd() * 214 - 107, flower = i % 30 === 0;
+        o.position.set(x, heightAt(x, z) + 0.2, z);
+        o.scale.setScalar(Math.abs(z) < 4 ? 0.01 : 0.5 + rnd());
+        o.updateMatrix();
+        grass.setMatrixAt(i, o.matrix);
+        grass.setColorAt(i, c.set(flower ? 0xd8c66a : i % 2 ? 0x667d43 : 0x7f8c4c));
+    }
+    scene.add(grass);
     for (const [team, b] of Object.entries(BASES)) {
         const ring = new THREE.Mesh(new THREE.TorusGeometry(BASE_RADIUS, 0.15, 8, 48),
             new THREE.MeshBasicMaterial({ color: team === 'blue' ? 0x5d9ad0 : 0xd0604a }));

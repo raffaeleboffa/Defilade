@@ -2,6 +2,9 @@ import { BASES } from './config.js';
 import { addBox, heightAt } from './world.js';
 import { createSoldier } from './soldier.js';
 import { damage } from './combat.js';
+import { place, createPreview } from './build.js';
+import { createRescue } from './rescue.js';
+import * as THREE from 'three';
 
 const alive = s => !s.userData.dead && !s.userData.downed;
 const TACTICS = ['assalto', 'aggiramento', 'difesa'];
@@ -9,7 +12,7 @@ const COST = { sacchi: 40, infermeria: 120, campo: 200 };
 
 export function createTactics(game) {
     let id = 100, tactic = 0, supplies = 250, think = 0, wave = 150, mouse = null;
-    const camps = [], medics = [], bombs = [];
+    const camps = [], medics = [], bombs = [], flashes = [];
 
     function spawn(team, x, z) {
         const s = createSoldier(game.scene, team, id++, x, z, team === 'blue' ? Math.PI / 2 : -Math.PI / 2);
@@ -35,7 +38,7 @@ export function createTactics(game) {
     function command() {
         for (const s of game.soldiers) {
             const d = s.userData;
-            if (!alive(s) || d.manual) continue;
+            if (!alive(s) || d.manual || d.busy) continue;
             const hurtNear = game.soldiers.some(o => o !== s && o.userData.team === d.team && o.userData.downed
                 && !o.userData.dead && o.position.distanceTo(s.position) < 20);
             if (d.enemy || hurtNear) { if (d.order?.auto) { d.order = null; d.path = null; } continue; }
@@ -51,23 +54,27 @@ export function createTactics(game) {
         }
     }
 
-    function build(kind) {
-        const p = mouse;
-        const near = p && game.soldiers.some(s => alive(s) && s.userData.team === 'blue' && Math.hypot(s.position.x - p.x, s.position.z - p.z) < 14);
-        if (!near) return game.log('Si costruisce solo vicino ai tuoi soldati (punta col mouse).', 'warn');
-        if (supplies < COST[kind]) return game.log(`Rifornimenti insufficienti: servono ${COST[kind]}.`, 'warn');
-        supplies -= COST[kind];
-        if (kind === 'sacchi') addBox(game.world, game.scene, p.x, p.z, 1, 5, 1.1, 'sand');
-        else {
-            addBox(game.world, game.scene, p.x, p.z, 4, 3, 2, 'tent');
-            if (kind === 'campo') camps.push({ x: p.x, z: p.z, t: 30 });
-            else {
-                medics.push({ x: p.x, z: p.z });
-                addBox(game.world, game.scene, p.x, p.z, 1.6, 0.4, 2.1, 'red', false);
-            }
-        }
-        game.log(`Costruito: ${kind}.`, 'good');
+    const preview = createPreview(game);
+    let kind = null, turned = false;
+    const valid = p => !!p && supplies >= COST[kind] && game.soldiers.some(s => alive(s) && s.userData.team === 'blue' && Math.hypot(s.position.x - p.x, s.position.z - p.z) < 18);
+    const build = k => { kind = k; };
+    function add(k, x, z) {
+        place(game, k, x, z, turned);
+        if (k === 'campo') camps.push({ x, z, t: 30 });
+        if (k === 'infermeria') medics.push({ x, z });
     }
+    add('infermeria', BASES.blue.x + 2, 16);
+    const rescue = createRescue(game, medics);
+    addEventListener('pointerdown', e => {
+        if (!kind || e.target !== game.canvas || e.button !== 0) return;
+        e.stopPropagation();
+        if (!valid(mouse)) return game.log('Qui non puoi: servono rifornimenti e soldati vicini.', 'warn');
+        supplies -= COST[kind];
+        add(kind, mouse.x, mouse.z);
+    }, true);
+    addEventListener('pointerup', e => {
+        if (kind && e.button === 2) { e.stopPropagation(); kind = null; }
+    }, true);
 
     const panel = document.createElement('div');
     panel.className = 'panel';
@@ -81,12 +88,13 @@ export function createTactics(game) {
         f: ['Infermeria 120 (F)', () => build('infermeria')],
         c: ['Campo 200 (C)', () => build('campo')],
     };
-    // i pulsanti di costruzione usano il centro della visuale
+    actions.z = ['Ruota (Z)', () => { turned = !turned; }];
+    actions.escape = ['Annulla (Esc)', () => { kind = null; }];
     for (const [key, [text, run]] of Object.entries(actions)) {
         const b = document.createElement('button');
         b.textContent = text;
         b.style.margin = '4px 4px 0 0';
-        b.onclick = () => { mouse = game.cam.target.clone(); run(); b.blur(); };
+        b.onclick = () => { run(); b.blur(); };
         panel.append(b);
     }
     document.getElementById('ui').append(panel);
@@ -126,17 +134,39 @@ export function createTactics(game) {
             const e = d.enemy;
             if (d.bombCd <= 0 && e && alive(e) && s.position.distanceTo(e.position) < 14) {
                 d.bombCd = 18;
-                bombs.push({ p: e.position.clone(), t: 1.4, from: s });
+                const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color: 0x151510 }));
+                const ring = new THREE.Mesh(new THREE.RingGeometry(3.2, 3.5, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff4422 }));
+                const p = e.position.clone().setY(0);
+                ring.position.set(p.x, heightAt(p.x, p.z) + 0.3, p.z);
+                game.scene.add(m, ring);
+                d.throwT = 0.6;
+                bombs.push({ p, o: s.position.clone().setY(0), t: 1.4, from: s, m, ring });
             }
         }
         for (let i = bombs.length - 1; i >= 0; i--) {
             const b = bombs[i];
-            if ((b.t -= dt) > 0) continue;
+            b.t -= dt;
+            const k = Math.min(1, 1 - b.t / 1.4);
+            b.m.position.lerpVectors(b.o, b.p, k);
+            b.m.position.y = heightAt(b.m.position.x, b.m.position.z) + 1.5 * (1 - k) + Math.sin(k * Math.PI) * 6;
+            if (b.t > 0) continue;
+            game.scene.remove(b.m, b.ring);
+            const flash = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffa030, transparent: true }));
+            flash.position.set(b.p.x, heightAt(b.p.x, b.p.z) + 0.6, b.p.z);
+            game.scene.add(flash);
+            flashes.push(flash);
             game.effects.puff(b.p.clone().setY(heightAt(b.p.x, b.p.z)), 0x756a55, 24, 1.2, 3);
             for (const s of game.soldiers)
                 if (s.userData.team !== b.from.userData.team && s.position.distanceTo(b.p) < 3.5) damage(game, s, 45, b.from);
             bombs.splice(i, 1);
         }
+        for (let i = flashes.length - 1; i >= 0; i--) {
+            const f = flashes[i];
+            f.scale.addScalar(dt * 12);
+            if ((f.material.opacity -= dt * 2.5) <= 0) { game.scene.remove(f); flashes.splice(i, 1); }
+        }
+        rescue(dt);
+        preview.show(kind, mouse, turned, kind && valid(mouse));
         info.textContent = `Rifornimenti: ${Math.floor(supplies)} | Tattica: ${TACTICS[tactic]}`;
     };
 }

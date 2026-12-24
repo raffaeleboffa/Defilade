@@ -1,0 +1,85 @@
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>DEFILADE | Tactical RTS</title>
+
+    <link rel="stylesheet" href="css/style.css">
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+        }
+    }
+    </script>
+</head>
+
+<body>
+
+    <div id="game-container"></div>
+
+    <div id="interface">
+
+        <header class="topbar">
+            <div class="brand">
+                DEFILADE
+                <span>TACTICAL SIMULATION</span>
+            </div>
+
+            <div class="status">
+                <span class="status-dot"></span>
+                <span id="game-status">OBIETTIVO: CONQUISTA LA BASE NEMICA</span>
+            </div>
+        </header>
+
+        <section class="unit-counter">
+            <span>UNITÀ SELEZIONATE</span>
+            <strong id="selected-count">0</strong>
+
+            <span class="formation-title">FORMAZIONE ATTIVA</span>
+            <strong id="formation-name" class="formation-value">LINEA</strong>
+        </section>
+
+        <section class="base-labels">
+            <strong>BASE ALLEATA</strong>
+            <span>→ CAMPO NEMICO</span>
+        </section>
+
+        <section class="help-panel">
+            <div><kbd>CLICK</kbd> Seleziona unità</div>
+            <div><kbd>SHIFT</kbd> Selezione multipla</div>
+            <div><kbd>DESTRO</kbd> Ordine di movimento</div>
+            <div><kbd>WASD</kbd> Sposta telecamera</div>
+            <div><kbd>CLIC + TRASCINA</kbd> Ruota telecamera</div>
+            <div><kbd>ROTELLINA</kbd> Zoom</div>
+
+            <div><kbd>1</kbd> Formazione linea</div>
+            <div><kbd>2</kbd> Formazione colonna</div>
+            <div><kbd>3</kbd> Formazione cuneo</div>
+
+        </section>
+
+        <div class="bottom-bar">
+            <span>OPERAZIONE: FIELD TEST</span>
+            <span id="game-coordinates">X: 0 | Z: 0</span>
+        </div>
+
+    </div>
+
+    <div id="match-result" class="match-result" hidden>
+        <div class="match-card">
+            <span class="match-kicker">FINE OPERAZIONE</span>
+            <h1 id="match-title">VITTORIA</h1>
+            <p id="match-copy">La base nemica è stata conquistata.</p>
+            <button id="restart-game" type="button">NUOVA PARTITA</button>
+        </div>
+    </div>
+
+    <script type="module" src="js/main.js"></script>
+
+</body>
+</html>

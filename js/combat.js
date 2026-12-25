@@ -10,6 +10,7 @@ export function fireAt(game, shooter, target) {
     let p = 0.62 - (dist / SOLDIER.fireRange) * 0.3;
     if (sd.role === 'cecchino') p = 0.85;
     if (sd.role === 'mitragliere') p *= 0.6;
+    if (td.anim.prone > 0.5) p *= 0.6;
     if (td.inCover) p *= 0.5;
     if (sd.moving) p *= 0.55;
     if (td.moving) p *= 0.8;

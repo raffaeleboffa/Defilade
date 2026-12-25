@@ -4,6 +4,7 @@ import { createSoldier } from './soldier.js';
 import { damage } from './combat.js';
 import { place, createPreview } from './build.js';
 import { createRescue } from './rescue.js';
+import { createOfficers } from './officers.js';
 import * as THREE from 'three';
 
 const alive = s => !s.userData.dead && !s.userData.downed;
@@ -46,7 +47,7 @@ export function createTactics(game) {
             }
             const hurtNear = game.soldiers.some(o => o !== s && o.userData.team === d.team && o.userData.downed
                 && !o.userData.dead && !o.userData.ward && !o.userData.claimed && (!o.userData.rescuer || o.userData.rescuer === s) && o.position.distanceTo(s.position) < 20);
-            if (d.enemy || game.time - d.lastSeen < 6 || hurtNear) { if (d.order?.auto) { d.order = null; d.path = null; } continue; }
+            if (d.enemy || game.time - d.lastSeen < 6 || hurtNear) { if (d.order?.auto && !d.order.officer) { d.order = null; d.path = null; } continue; }
             if (d.order) continue;
             const lane = (d.id % 6 - 2.5) * 3;
             if (d.team === 'red') {
@@ -64,6 +65,40 @@ export function createTactics(game) {
         }
     }
 
+    const sites = [];
+    function release(u) { Object.assign(u.userData, { busy: false, hammer: false, kneel: false, path: null }); }
+    function builders(dt) {
+        for (let i = sites.length - 1; i >= 0; i--) {
+            const c = sites[i];
+            const dist = u => Math.hypot(u.position.x - c.x, u.position.z - c.z);
+            const rank = u => dist(u) + (u.userData.role === 'geniere' ? 0 : 25);
+            c.crew = c.crew.filter(u => {
+                const ok = alive(u) && !u.userData.order;
+                if (!ok) release(u);
+                return ok;
+            });
+            while (c.crew.length < 3) {
+                const u = game.soldiers.filter(u => alive(u) && u.userData.team === 'blue' && !u.userData.busy && !u.userData.possessed
+                    && u.userData.role !== 'ufficiale' && (u.userData.role === 'geniere' || dist(u) < 30)).sort((a, b) => rank(a) - rank(b))[0];
+                if (!u) break;
+                Object.assign(u.userData, { busy: true, order: null, path: null, guard: false, inCover: false });
+                c.crew.push(u);
+            }
+            c.crew.forEach((u, n) => {
+                const d = u.userData, near = dist(u) < 5.5;
+                d.hammer = d.kneel = near;
+                if (near) { d.path = null; u.rotation.y = Math.atan2(c.x - u.position.x, c.z - u.position.z); c.p += dt / 24; }
+                else if (!d.path) d.path = game.nav.findPath(u.position, { x: c.x + Math.cos(n * 2.1) * 3.5, z: c.z + Math.sin(n * 2.1) * 3.5 });
+            });
+            c.mesh.scale.y = 0.15 + c.p;
+            if (c.p < 1) continue;
+            c.crew.forEach(release);
+            game.scene.remove(c.mesh);
+            const old = turned; turned = c.turned; add(c.kind, c.x, c.z); turned = old;
+            sites.splice(i, 1);
+            game.log('Costruzione completata.', 'good');
+        }
+    }
     const preview = createPreview(game);
     let kind = null, turned = true;
     const valid = p => !!p && supplies >= COST[kind] && game.soldiers.some(s => alive(s) && s.userData.team === 'blue' && Math.hypot(s.position.x - p.x, s.position.z - p.z) < 18);
@@ -75,12 +110,17 @@ export function createTactics(game) {
     }
     add('infermeria', BASES.blue.x + 2, 16);
     const rescue = createRescue(game, medics);
+    const officers = createOfficers(game, () => TACTICS[tactic]);
     addEventListener('pointerdown', e => {
         if (!kind || e.target !== game.canvas || e.button !== 0) return;
         e.stopPropagation();
         if (!valid(mouse)) return game.log('Qui non puoi: servono rifornimenti e soldati vicini.', 'warn');
         supplies -= COST[kind];
-        add(kind, mouse.x, mouse.z);
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(turned ? 1.2 : 4.6, 1, turned ? 4.6 : 1.2), new THREE.MeshStandardMaterial({ color: 0xa8946a, roughness: 1 }));
+        mesh.position.set(mouse.x, heightAt(mouse.x, mouse.z) + 0.3, mouse.z);
+        game.scene.add(mesh);
+        sites.push({ kind, x: mouse.x, z: mouse.z, turned, p: 0, crew: [], mesh });
+        game.log('Cantiere aperto: arrivano i genieri.');
     }, true);
     addEventListener('pointerup', e => {
         if (kind && e.button === 2) { e.stopPropagation(); kind = null; }
@@ -193,7 +233,9 @@ export function createTactics(game) {
             if ((f.material.opacity -= dt * 2.5) <= 0) { game.scene.remove(f); flashes.splice(i, 1); }
         }
         rescue(dt);
+        builders(dt);
+        officers(dt);
         preview.show(kind, mouse, turned, kind && valid(mouse));
-        info.textContent = `Rifornimenti: ${Math.floor(supplies)} | Tattica: ${TACTICS[tactic]}`;
+        info.textContent = `Rifornimenti: ${Math.floor(supplies)} | Tattica: ${TACTICS[tactic]}` + sites.map(c => ` | Cantiere ${Math.floor(c.p * 100)}% (${c.crew.length} uomini)`).join('');
     };
 }

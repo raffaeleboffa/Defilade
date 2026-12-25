@@ -40,6 +40,21 @@ export function createVehicles(game) {
         box(turret, dark, 0.04, 1.8, 0.04, -0.7, 1.2, -0.8);
         for (const k of [-1, 1]) box(g, paint, 0.75, 0.12, 5, k * 1.5, 0.98, 0);
         g.rotation.order = 'YXZ';
+        const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+        const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, 128, 128);
+        for (let i = 0; i < 40; i++) { cx.fillStyle = i % 2 ? '#8d8a70' : '#c9b896'; cx.beginPath(); cx.ellipse(i * 53 % 128, i * 31 % 128, 8 + i % 12, 4 + i % 7, i, 0, 7); cx.fill(); }
+        paint.map = new THREE.CanvasTexture(cv); paint.map.colorSpace = THREE.SRGBColorSpace;
+        const cyl = (p, m, r, h, x, y, z, rx = 0) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 16), m); o.position.set(x, y, z); o.rotation.x = rx; o.castShadow = true; p.add(o); return o; };
+        box(g, paint, 2.6, 0.18, 1.3, 0, 1.15, 2.45).rotation.x = 0.55;
+        cyl(turret, paint, 1.1, 0.25, 0, -0.4, 0);
+        cyl(turret, paint, 0.42, 0.3, -0.45, 0.5, -0.35);
+        cyl(turret, dark, 0.3, 0.55, 0, 0.02, 1.1, Math.PI / 2);
+        for (const k of [-1, 1]) {
+            cyl(g, dark, 0.14, 0.8, k * 0.8, 1.2, -2.4, Math.PI / 2);
+            box(g, paint, 0.6, 0.35, 1.2, k * 1.45, 1.25, -1.4);
+            box(g, new THREE.MeshBasicMaterial({ color: 0xffedb0 }), 0.22, 0.18, 0.08, k * 0.95, 1.15, 2.62);
+            for (let i = 0; i < 14; i++) box(g, dark, 0.72, 0.1, 0.22, k * 1.52, 0.07, -2.3 + i * 0.355);
+        }
         box(turret, dark, 0.7, 0.18, 0.7, 0.35, 0.45, -0.3);
         turret.position.y = 1.7; g.add(turret);
         g.position.set(BASES[team].x + (team === 'blue' ? 9 : -9), 0, z);
@@ -59,13 +74,28 @@ export function createVehicles(game) {
     game.blast = (p, team) => list.forEach(v => { if (v.userData.team !== team && flat(v.position, p) < 4) hurt(v, 60); });
 
     return function update(dt) {
+        for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+            const a = list[i], b = list[j], x = b.position.x - a.position.x, z = b.position.z - a.position.z;
+            const l = Math.hypot(x, z) || 0.01, over = 6.4 - l;
+            if (over <= 0) continue;
+            const wa = a.userData.hp > 0 ? 1 : 0, wb = b.userData.hp > 0 ? 1 : 0;
+            if (!wa && !wb) continue;
+            const k = over / l / (wa + wb);
+            a.position.x -= x * k * wa; a.position.z -= z * k * wa;
+            b.position.x += x * k * wb; b.position.z += z * k * wb;
+        }
         for (const v of list) {
             const d = v.userData;
             v.position.y = heightAt(v.position.x, v.position.z);
             d.kick = Math.max(0, (d.kick || 0) - dt * 2.5);
             v.barrel.position.z = 2.2 - d.kick * 0.55;
             v.flash.visible = d.hp > 0 && d.kick > 0.75;
-            v.rotation.x = -d.kick * 0.04 * Math.cos(d.turret.rotation.y);
+            const sy = Math.sin(v.rotation.y), cy = Math.cos(v.rotation.y);
+            const at = (side, fwd) => heightAt(v.position.x + cy * side + sy * fwd, v.position.z - sy * side + cy * fwd);
+            const hf = at(0, 2.2), hb = at(0, -2.2), hr = at(1.5, 0), hl = at(-1.5, 0);
+            v.position.y = (hf + hb + hr + hl) / 4;
+            v.rotation.x = -Math.atan2(hf - hb, 4.4) - d.kick * 0.04 * Math.cos(d.turret.rotation.y);
+            v.rotation.z = Math.atan2(hr - hl, 3);
             if (d.hp <= 0) {
                 if (Math.random() < dt * 4) game.effects.puff(v.position.clone().setY(v.position.y + 2), 0x333333, 2, 1.8, 1);
                 continue;

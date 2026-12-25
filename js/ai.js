@@ -65,7 +65,7 @@ function findCover(game, s, threat) {
     const sx = cellOf(s.position.x), sz = cellOf(s.position.z);
     const tp = threat.position;
     let best = null, bestScore = -Infinity;
-    const R = 12;
+    const R = 16;
     for (let dx = -R; dx <= R; dx++) {
         for (let dz = -R; dz <= R; dz++) {
             const cx = sx + dx, cz = sz + dz;
@@ -193,7 +193,7 @@ export function updateAI(game, s, dt) {
             return;
         }
         if (o.type === 'move') {
-            if (arrived || s.position.distanceTo(o.point) < 0.5) {
+            if (arrived || s.position.distanceTo(o.point) < 0.5 || (o.auto && !o.officer && enemy && canShoot(game, s, enemy))) {
                 d.order = null;
             } else {
                 moveTo(game, s, o.point);

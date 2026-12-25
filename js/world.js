@@ -68,6 +68,28 @@ export function addBox(world, scene, x, z, w, d, h, m, solid = true) {
     return mesh;
 }
 
+function house(world, scene, x, z, n) {
+    const y = heightAt(x, z);
+    addBox(world, scene, x, z, 7, 6, 3.5, 'wall').material = mat([0xc9b99a, 0xb9a58c, 0xa9aca0, 0xbf8f70][(n / 14) % 4 | 0]);
+    const add = (geo, color, px, py, pz) => { const m = new THREE.Mesh(geo, mat(color)); m.position.set(x + px, y + py, z + pz); m.castShadow = true; scene.add(m); return m; };
+    const box = (w, h, d, color, px, py, pz) => add(new THREE.BoxGeometry(w, h, d), color, px, py, pz);
+    const gable = new THREE.Shape([new THREE.Vector2(-3.5, 0), new THREE.Vector2(3.5, 0), new THREE.Vector2(0, 2)]);
+    add(new THREE.ExtrudeGeometry(gable, { depth: 6, bevelEnabled: false }), 0xb3a183, 0, 3.5, -3);
+    const tilt = Math.atan2(2, 3.5);
+    for (const k of [-1, 1]) {
+        box(4.5, 0.18, 6.7, 0x8c4433, k * 1.85, 4.55, 0).rotation.z = -k * tilt;
+        for (const px of [-2.2, 2.2]) {
+            box(1.2, 1.15, 0.08, 0xe4dcc6, px, 2.1, k * 3.02);
+            box(0.95, 0.9, 0.1, 0x222a30, px, 2.1, k * 3.04);
+            box(0.06, 0.9, 0.12, 0xe4dcc6, px, 2.1, k * 3.05);
+            box(0.35, 1.15, 0.1, 0x4f5f46, px + 0.82, 2.1, k * 3.05);
+        }
+    }
+    box(1.2, 2.1, 0.1, 0x503822, 0, 1.05, 3.04);
+    box(7.2, 0.4, 6.2, 0x716b60, 0, 0.2, 0);
+    box(0.6, 1.8, 0.6, 0x86503e, 2, 5, -1.5);
+}
+
 export function buildWorld(scene) {
     const world = { blocked: new Uint8Array(MAP_SIZE ** 2), height: new Float32Array(MAP_SIZE ** 2) };
     for (let x = 0; x < MAP_SIZE; x++)
@@ -93,7 +115,7 @@ export function buildWorld(scene) {
     for (let i = 0; i < 1400; i++) {
         const x = rnd() * 388 - 194, z = rnd() * 388 - 194;
         if (Math.abs(z) < 5 || trenchDist(x, z) < 4 || Object.values(BASES).some(b => Math.hypot(x - b.x, z - b.z) < 18)) continue;
-        if (i % 14 === 0) { addBox(world, scene, x, z, 7, 6, 3.5, 'wall'); addBox(world, scene, x, z, 7.4, 6.4, 3.8, 'roof', false).scale.y = 0.08; }
+        if (i % 14 === 0) house(world, scene, x, z, i);
         else if (i % 6 === 0) addBox(world, scene, x, z, 2 + rnd() * 2, 2, 1 + rnd(), 'rock');
         else if (i % 9 === 0) addBox(world, scene, x, z, 1, 5, 1.1, 'sand');
         else {
@@ -183,5 +205,17 @@ export function buildWorld(scene) {
         im.castShadow = im.receiveShadow = true;
         scene.add(im);
     }
+    for (let i = 0; i < 320; i++) {
+        const x = rnd() * 340 - 170, z = rnd() * 340 - 170;
+        if (Math.abs(z) < 5 || trenchDist(x, z) < 4 || Object.values(BASES).some(b => Math.hypot(x - b.x, z - b.z) < 18)) continue;
+        const wide = i % 2;
+        addBox(world, scene, x, z, wide ? 2.4 : 0.9, wide ? 0.9 : 2.4, 1.1, i % 3 ? 'rock' : 'sand');
+    }
+    const nc = document.createElement('canvas'); nc.width = nc.height = 256;
+    const nx = nc.getContext('2d'); nx.fillStyle = '#e4e4e4'; nx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 5000; i++) { nx.fillStyle = ['#bdbdbd', '#ffffff', '#cfc8b4'][i % 3]; nx.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 3, 1 + rnd() * 3); }
+    const noise = new THREE.CanvasTexture(nc);
+    noise.wrapS = noise.wrapT = THREE.RepeatWrapping; noise.repeat.set(50, 50); noise.colorSpace = THREE.SRGBColorSpace; noise.anisotropy = 8;
+    world.ground.material.map = noise;
     return world;
 }

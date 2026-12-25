@@ -1,10 +1,37 @@
+import { heightAt } from './world.js';
 import * as THREE from 'three';
 import { SOLDIER, MAP_SIZE } from './config.js';
 import { cellOf } from './world.js';
 
 const caps = (r, l) => new THREE.CapsuleGeometry(r, l, 3, 8);
-const G = { thigh: caps(0.11, 0.27), shin: caps(0.09, 0.28), arm: caps(0.08, 0.18), fore: caps(0.065, 0.2),
-    torso: caps(0.22, 0.3), head: new THREE.SphereGeometry(0.15, 12, 10), box: new THREE.BoxGeometry(1, 1, 1),
+const lathe = pts => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), 12);
+function softBox() {
+    const g = new THREE.BoxGeometry(1, 1, 1, 3, 3, 3), p = g.attributes.position, v = new THREE.Vector3(), c = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i);
+        c.copy(v).clampScalar(-0.3, 0.3);
+        v.sub(c).setLength(0.2).add(c);
+        p.setXYZ(i, v.x, v.y, v.z);
+    }
+    g.computeVertexNormals();
+    return g;
+}
+function camo() {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const x = c.getContext('2d'); x.fillStyle = '#e8e8e8'; x.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 90; i++) {
+        x.fillStyle = ['#8f8f8f', '#c0b8a8', '#ffffff'][i % 3];
+        x.beginPath(); x.ellipse((i * 53) % 128, (i * 89) % 128, 5 + i % 9, 3 + i % 5, i, 0, 7); x.fill();
+    }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const CAMO = camo();
+const G = { thigh: lathe([[0, -0.25], [0.07, -0.23], [0.085, -0.1], [0.118, 0.08], [0.11, 0.2], [0, 0.26]]),
+    shin: lathe([[0, -0.25], [0.058, -0.22], [0.062, -0.12], [0.096, 0.07], [0.072, 0.19], [0, 0.23]]),
+    arm: lathe([[0, -0.18], [0.05, -0.16], [0.064, 0], [0.092, 0.12], [0, 0.18]]),
+    fore: lathe([[0, -0.17], [0.038, -0.15], [0.072, 0.07], [0, 0.16]]),
+    torso: lathe([[0, -0.36], [0.18, -0.32], [0.165, -0.14], [0.22, 0.08], [0.255, 0.23], [0.13, 0.33], [0, 0.36]]).scale(1, 1, 0.72),
+    head: new THREE.SphereGeometry(0.15, 16, 14).scale(0.88, 1.1, 0.98), box: softBox(),
     helmet: new THREE.SphereGeometry(0.19, 14, 8, 0, 7, 0, 1.7), blood: new THREE.CircleGeometry(0.8, 18) };
 
 export function createSoldier(scene, team, id, x, z, facing) {
@@ -12,6 +39,7 @@ export function createSoldier(scene, team, id, x, z, facing) {
     const materials = [];
     const mat = color => { const m = new THREE.MeshStandardMaterial({ color, roughness: 0.85 }); materials.push(m); return m; };
     const uni = mat(cu), gear = mat(cg), skin = mat([0xc09070, 0xa87455, 0xd6a988, 0x7a5038][id % 4]), dark = mat(0x1d1e1a);
+    uni.map = CAMO;
     const root = new THREE.Group(), body = new THREE.Group();
     root.add(body);
     const group = (p, x, y, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
@@ -72,13 +100,15 @@ export function createSoldier(scene, team, id, x, z, facing) {
     for (const k of [-1, 1]) bit(upper, badge, k * 0.36, 0.5, 0, [0.02, 0.1, 0.12]);
     const flash = new THREE.Mesh(new THREE.OctahedronGeometry(0.13), new THREE.MeshBasicMaterial({ color: 0xffd060 }));
     flash.position.z = 0.78; flash.scale.z = 2.2; flash.visible = false; rifle.add(flash);
-    const role = ['assaltatore', 'assaltatore', 'assaltatore', 'mitragliere', 'cecchino', 'medico', 'anticarro', 'granatiere'][id % 8];
+    const role = id % 16 === 1 ? 'ufficiale' : ['assaltatore', 'geniere', 'assaltatore', 'mitragliere', 'cecchino', 'medico', 'anticarro', 'granatiere'][id % 8];
     const white = mat(0xeeeee4), red = mat(0xc22a20);
     if (role === 'medico') { bit(upper, white, -0.34, 0.42, 0, [0.04, 0.2, 0.2]); bit(head, white, 0, 0.21, 0, [0.14, 0.03, 0.14]); bit(head, red, 0, 0.23, 0, [0.12, 0.02, 0.04]); bit(head, red, 0, 0.23, 0, [0.04, 0.02, 0.12]); }
     if (role === 'cecchino') { bit(rifle, dark, 0, 0, 0.8, [0.04, 0.04, 0.6]); bit(head, uni, 0, 0.14, -0.08, [0.42, 0.14, 0.4]); }
     if (role === 'mitragliere') { bit(rifle, dark, 0, 0, 0.6, [0.1, 0.1, 0.45]); bit(rifle, gear, 0, -0.18, 0.1, [0.18, 0.2, 0.2]); }
     if (role === 'anticarro') bit(upper, gear, 0.1, 0.55, -0.4, [0.16, 0.16, 1.15]);
     if (role === 'granatiere') for (const k of [-1, 0, 1]) bit(upper, dark, k * 0.13, 0.08, 0.26, [0.09, 0.12, 0.09]);
+    if (role === 'ufficiale') { bit(head, red, 0, 0.17, 0, [0.3, 0.08, 0.3]); for (const k of [-1, 1]) bit(upper, mat(0xd9b64a), k * 0.27, 0.66, 0, [0.12, 0.03, 0.12]); }
+    if (role === 'geniere') { bit(upper, mat(0x8a6a3a), -0.18, 0.3, -0.4, [0.05, 0.65, 0.05]); bit(upper, dark, -0.18, 0.66, -0.4, [0.18, 0.16, 0.04]); }
     const blood = part(root, G.blood, new THREE.MeshBasicMaterial({ color: 0x4a0d0a, transparent: true, opacity: 0.75 }), 0, 0.05, 0);
     blood.rotation.x = -Math.PI / 2;
     blood.visible = false;
@@ -101,7 +131,7 @@ export function animateSoldier(s, dt) {
     const d = s.userData, r = d.rig, a = d.anim;
     const lying = d.downed || d.dead, moving = (d.moving || d.follow?.userData.moving) && !lying;
     const ease = (k, to, speed) => a[k] += (to - a[k]) * Math.min(1, dt * speed);
-    ease('prone', !lying && !moving && d.suppressed > 0 && (d.inCover ? d.id % 2 : d.id % 3 === 0) ? 1 : 0, 5);
+    ease('prone', !lying && !moving && !d.guard && ((d.enemy && !d.inCover && !d.possessed) || (d.suppressed > 0 && d.id % 3 === 0)) ? 1 : 0, 5);
     ease('crouch', !lying && !moving && (d.inCover ? d.fireCd > 0.35 : d.enemy) ? (1 - a.prone) * (d.inCover ? 1.3 : 1) : 0, 7);
     a.fall = lying ? Math.min(1, a.fall + dt * (0.5 + a.fall * 4)) : Math.max(0, a.fall - dt * 2);
     if (d.crouching && !lying) a.crouch = 1;
@@ -161,6 +191,28 @@ export function animateSoldier(s, dt) {
         for (let i = 0; i < 2; i++) { r.arms[i].rotation.set(-0.25, 0, 0); r.elbows[i].rotation.x = -0.15; }
     }
     if (d.diveT > 0) { d.diveT -= dt; if (!lying) { const k = Math.sin((1 - d.diveT / 0.7) * Math.PI); r.body.rotation.x += k; r.body.position.y += k * 0.25; } }
+    const sc = s.scale.x, sin = Math.sin(s.rotation.y), cos = Math.cos(s.rotation.y);
+    const ground = heightAt(s.position.x, s.position.z);
+    if (!lying && !d.kneel && !d.carried && c < 0.3 && p < 0.3) {
+        const hs = [-1, 1].map((k, i) => {
+            const lx = k * 0.13 * sc, lz = -Math.sin(r.legs[i].rotation.x) * 0.8 * sc;
+            return heightAt(s.position.x + cos * lx + sin * lz, s.position.z - sin * lx + cos * lz) - ground;
+        });
+        const low = Math.max(-0.45, Math.min(...hs, 0));
+        r.body.position.y += low / sc;
+        for (let i = 0; i < 2; i++) {
+            const bend = Math.acos(1 - Math.min(0.5, Math.max(0, hs[i] - low) / sc) / 0.9);
+            r.legs[i].rotation.x -= bend; r.knees[i].rotation.x += bend * 2;
+        }
+    }
+    if (lying) {
+        const fd = d.fallDir ?? -1;
+        const slope = Math.atan2(heightAt(s.position.x + sin * fd * 2, s.position.z + cos * fd * 2) - ground, 2);
+        r.body.rotation.x -= fd * slope * f;
+    }
+    if (!lying && d.hammer) r.arms[1].rotation.x = -1.3 - Math.abs(Math.sin(a.clock * 4)) * 1.2;
+    if (!lying && d.signal > 0) { d.signal -= dt; r.arms[0].rotation.set(-2.7, 0, Math.sin(a.clock * 6) * 0.4); r.elbows[0].rotation.x = -0.3; }
+    if (!lying && moving && !d.carry && (d.enemy || d.suppressed > 0)) a.crouch = 0.6;
     // spinta, volo e rimbalzo
     s.position.x += (d.kx || 0) * dt; s.position.z += (d.kz || 0) * dt;
     const drag = Math.exp(-6 * dt); d.kx = (d.kx || 0) * drag; d.kz = (d.kz || 0) * drag;

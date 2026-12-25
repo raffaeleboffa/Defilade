@@ -11,7 +11,7 @@ export function createOfficers(game, tactic) {
             const od = o.userData;
             if (od.role !== 'ufficiale' || !alive(o) || od.possessed || od.busy) continue;
             const near = (u, r) => u.position.distanceTo(o.position) < r;
-            const squad = game.soldiers.filter(u => u !== o && alive(u) && u.userData.team === od.team && !u.userData.busy && !u.userData.manual && near(u, 30));
+            const squad = game.soldiers.filter(u => u !== o && alive(u) && u.userData.team === od.team && !u.userData.busy && !u.userData.manual && !(u.userData.assault > game.time) && near(u, 30));
             const foes = game.soldiers.filter(u => alive(u) && u.userData.team !== od.team && near(u, 45));
             const tank = (game.vehicles || []).find(v => v.userData.team !== od.team && v.userData.hp > 0 && near(v, 45));
             if (!squad.length || (!foes.length && !tank) || (od.team === 'blue' && tactic() === 'difesa')) continue;

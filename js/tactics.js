@@ -119,7 +119,7 @@ export function createTactics(game) {
             c.crew.forEach((u, n) => {
                 const d = u.userData, near = dist(u) < 5.5;
                 d.hammer = d.kneel = near;
-                if (near) { d.path = null; u.rotation.y = Math.atan2(c.x - u.position.x, c.z - u.position.z); c.p += dt / 24; }
+                if (near) { d.path = null; u.rotation.y = Math.atan2(c.x - u.position.x, c.z - u.position.z); c.p += dt / 14; }
                 else if (!d.path) d.path = game.nav.findPath(u.position, { x: c.x + Math.cos(n * 2.1) * 3.5, z: c.z + Math.sin(n * 2.1) * 3.5 });
             });
             c.mesh.scale.y = 0.15 + c.p;
@@ -194,6 +194,7 @@ export function createTactics(game) {
     });
 
     return function update(dt) {
+        game.tactic = TACTICS[tactic];
         for (const s of game.soldiers) {
             const d = s.userData;
             if (d.order && !d.order.auto) { d.manual = true; d.freeAt = game.time + 15; }

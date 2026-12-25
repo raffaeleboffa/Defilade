@@ -1,5 +1,6 @@
 import { heightAt } from './world.js';
 import * as THREE from 'three';
+import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
 import { SOLDIER, MAP_SIZE } from './config.js';
 import { cellOf } from './world.js';
 
@@ -36,6 +37,10 @@ function teamCamo(colors) {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const TEAM = { blue: teamCamo(['#5d6b43', '#39462c', '#837a54', '#252b1e']), red: teamCamo(['#8b7350', '#5d4230', '#ab9770', '#3b2c22']) };
+const fabricPath = './assets/textures/book_pattern/';
+const fabricNormal = new EXRLoader().load(`${fabricPath}book_pattern_nor_gl_2k.exr`);
+const fabricRoughness = new THREE.TextureLoader().load(`${fabricPath}book_pattern_rough_2k.jpg`);
+for (const texture of [fabricNormal, fabricRoughness]) texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
 const FACES = [0, 1, 2, 3].map(n => {
     const c = document.createElement('canvas'); c.width = 256; c.height = 128;
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 256, 128);
@@ -63,6 +68,12 @@ export function createSoldier(scene, team, id, x, z, facing) {
     const mat = color => { const m = new THREE.MeshStandardMaterial({ color, roughness: 0.85 }); materials.push(m); return m; };
     const uni = mat(cu), gear = mat(cg), skin = mat([0xc09070, 0xa87455, 0xd6a988, 0x7a5038][id % 4]), dark = mat(0x1d1e1a);
     uni.map = TEAM[team]; uni.color.set(0xffffff);
+    for (const cloth of [uni, gear]) {
+        cloth.normalMap = fabricNormal;
+        cloth.normalScale.set(0.2, 0.2);
+        cloth.roughnessMap = fabricRoughness;
+        cloth.needsUpdate = true;
+    }
     const face = mat(skin.color.getHex()); face.map = FACES[id % 4];
     const small = [];
     const root = new THREE.Group(), body = new THREE.Group();
@@ -166,7 +177,7 @@ export function animateSoldier(s, dt) {
     const lying = d.downed || d.dead, moving = (d.moving || d.follow?.userData.moving) && !lying;
     const ease = (k, to, speed) => a[k] += (to - a[k]) * Math.min(1, dt * speed);
     ease('prone', !lying && !moving && !d.guard && ((d.enemy && !d.inCover && !d.possessed) || (d.suppressed > 0 && d.id % 3 === 0)) ? 1 : 0, 5);
-    ease('crouch', !lying && !moving && (d.inCover ? d.fireCd > 0.35 : d.enemy) ? (1 - a.prone) * (d.inCover ? 1.3 : 1) : 0, 7);
+    ease('crouch', !lying && !moving && (d.inCover ? d.fireCd > 0.18 : d.enemy) ? (1 - a.prone) * (d.inCover ? 1.3 : 1) : 0, 7);
     a.fall = lying ? Math.min(1, a.fall + dt * (0.5 + a.fall * 4)) : Math.max(0, a.fall - dt * 2);
     if (d.crouching && !lying) a.crouch = 1;
     a.clock += dt * (moving ? 8 : 2);
@@ -186,7 +197,7 @@ export function animateSoldier(s, dt) {
     const h = d.hitFlash * d.hitFlash;
     r.upper.rotation.x = c * 0.2 + (moving ? 0.18 : 0) - h * 0.7;
     r.upper.rotation.z = h * (d.id % 2 ? 0.45 : -0.45);
-    const peek = !lying && d.inCover && d.enemy && d.fireCd <= 0.35 ? (d.id % 2 ? 1 : -1) : 0;
+    const peek = !lying && d.inCover && d.enemy && d.fireCd <= 0.18 ? (d.id % 2 ? 1 : -1) : 0;
     a.lean = (a.lean || 0) + (peek - (a.lean || 0)) * Math.min(1, dt * 10);
     r.upper.position.x = a.lean * 0.28;
     r.upper.rotation.z -= a.lean * 0.4;
@@ -242,7 +253,7 @@ export function animateSoldier(s, dt) {
     if (lying) {
         const fd = d.fallDir ?? -1;
         const slope = Math.atan2(heightAt(s.position.x + sin * fd * 2, s.position.z + cos * fd * 2) - ground, 2);
-        r.body.rotation.x -= fd * slope * f;
+        r.body.rotation.x += d.carried ? (d.bedPitch || 0) : -fd * slope * f;
     }
     if (!lying && d.hammer) r.arms[1].rotation.x = -1.3 - Math.abs(Math.sin(a.clock * 4)) * 1.2;
     if (!lying && d.signal > 0) { d.signal -= dt; r.arms[0].rotation.set(-2.7, 0, Math.sin(a.clock * 6) * 0.4); r.elbows[0].rotation.x = -0.3; }

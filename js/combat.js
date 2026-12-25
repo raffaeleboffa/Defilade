@@ -7,8 +7,8 @@ const label = d => `${d.team === 'blue' ? 'Alleato' : 'Nemico'} #${d.id}`;
 export function fireAt(game, shooter, target) {
     const sd = shooter.userData, td = target.userData;
     const dist = shooter.position.distanceTo(target.position);
-    let p = 0.62 - (dist / SOLDIER.fireRange) * 0.3;
-    if (sd.role === 'cecchino') p = 0.85;
+    let p = 0.42 - (dist / SOLDIER.fireRange) * 0.25;
+    if (sd.role === 'cecchino') p = 0.75;
     if (sd.role === 'mitragliere') p *= 0.6;
     if (td.anim.prone > 0.5) p *= 0.6;
     if (td.inCover) p *= 0.5;

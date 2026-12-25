@@ -1,6 +1,7 @@
 import { createNavigation } from './navigation.js';
 import { trenchDist } from './world.js';
 import * as THREE from 'three';
+import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
 import { BASES } from './config.js';
 import { heightAt } from './world.js';
 import { damage } from './combat.js';
@@ -9,7 +10,7 @@ function makeTankNav(game) {
     const N = 520, src = game.world.blocked, blocked = new Uint8Array(N * N);
     for (let x = 0; x < N; x++) for (let z = 0; z < N; z++) {
         const i = x * N + z;
-        if (trenchDist(x - 259.5, z - 259.5) < 3.8) blocked[i] = 1;
+        
         if (src[i]) for (const k of [i, i - 1, i + 1, i - N, i + N]) if (k >= 0 && k < N * N) blocked[k] = 1;
     }
     for (const v of game.vehicles || []) {
@@ -22,6 +23,7 @@ function makeTankNav(game) {
 }
 export function createVehicles(game) {
     const list = game.vehicles = [];
+    const paintMaterials = [];
     const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, metalness: 0.25 });
     const box = (p, m, w, h, d, x, y, z) => {
         const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
@@ -30,6 +32,7 @@ export function createVehicles(game) {
     for (const team of ['blue', 'red']) for (const z of [-14, 14, 34]) {
         const g = new THREE.Group(), turret = new THREE.Group();
         const paint = mat(team === 'blue' ? 0x4f6340 : 0x7d5c42), dark = mat(0x252720);
+        paintMaterials.push(paint);
         box(g, paint, 2.6, 0.8, 4.4, 0, 0.95, 0);
         for (const k of [-1, 1]) {
             box(g, dark, 0.6, 0.8, 4.8, k * 1.5, 0.5, 0);
@@ -64,9 +67,27 @@ export function createVehicles(game) {
         box(turret, dark, 0.7, 0.18, 0.7, 0.35, 0.45, -0.3);
         turret.position.y = 1.7; g.add(turret);
         g.position.set(BASES[team].x + (team === 'blue' ? 9 : -9), 0, z);
+        g.rotation.y = team === 'blue' ? Math.PI / 2 : -Math.PI / 2;
         g.userData = { team, turret, hp: 400, cd: 4, at: 5, think: 0, path: null };
         game.scene.add(g); list.push(g);
     }
+    const metalPath = './assets/textures/rusty_metal_02/rusty_metal_02_';
+    const configureMetal = texture => {
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        texture.repeat.set(1, 1);
+        texture.anisotropy = 8;
+        return texture;
+    };
+    new THREE.TextureLoader().load(`${metalPath}diff_2k.jpg`, texture => {
+        texture.colorSpace = THREE.SRGBColorSpace;
+        for (const paint of paintMaterials) { paint.map = configureMetal(texture); paint.needsUpdate = true; }
+    });
+    new EXRLoader().load(`${metalPath}nor_gl_2k.exr`, texture => {
+        for (const paint of paintMaterials) { paint.normalMap = configureMetal(texture); paint.normalScale.set(0.28, 0.28); paint.needsUpdate = true; }
+    });
+    new THREE.TextureLoader().load(`${metalPath}rough_2k.jpg`, texture => {
+        for (const paint of paintMaterials) { paint.roughnessMap = configureMetal(texture); paint.needsUpdate = true; }
+    });
     const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
     const hurt = (v, n) => {
         const d = v.userData;
@@ -109,21 +130,21 @@ export function createVehicles(game) {
             }
             const foes = game.soldiers.filter(s => s.userData.team !== d.team && !s.userData.dead && !s.userData.downed);
             const target = [...list.filter(o => o.userData.team !== d.team && o.userData.hp > 0), ...foes]
-                .find(o => flat(o.position, v.position) < 40);
+                .find(o => flat(o.position, v.position) < 70);
             d.cd -= dt; d.at -= dt;
             // fanteria nemica vicina: razzo anticarro
             const rocket = d.at <= 0 && foes.find(s => s.userData.role === 'anticarro' && flat(s.position, v.position) < 30);
             if (rocket) {
-                d.at = 7;
+                d.at = 5;
                 game.effects.tracer(rocket.position.clone().setY(1.3), v.position.clone().setY(1.4), 0xffaa33);
                 if (Math.random() < 0.7) hurt(v, 110);
             }
             if (target) {
                 const a = Math.atan2(target.position.x - v.position.x, target.position.z - v.position.z) - v.rotation.y;
                 const t = a - d.turret.rotation.y, diff = Math.atan2(Math.sin(t), Math.cos(t));
-                d.turret.rotation.y += Math.sign(diff) * Math.min(Math.abs(diff), dt * 1.5);
+                d.turret.rotation.y += Math.sign(diff) * Math.min(Math.abs(diff), dt * 2.2);
                 if (Math.abs(diff) < 0.1 && d.cd <= 0) {
-                    d.cd = 6; d.kick = 1;
+                    d.cd = 4; d.kick = 1;
                     const p = target.position.clone().setY(0);
                     game.effects.tracer(v.position.clone().setY(1.8), p.clone().setY(1), 0xffe0a0);
                     game.effects.puff(p.clone().setY(heightAt(p.x, p.z)), 0x6d604a, 26, 1.3, 3);
@@ -135,7 +156,7 @@ export function createVehicles(game) {
             if (d.reverse > 0) {
                 d.reverse -= dt;
                 const bx = v.position.x - Math.sin(v.rotation.y) * dt * 2, bz = v.position.z - Math.cos(v.rotation.y) * dt * 2;
-                if (trenchDist(bx, bz) > 3.4) { v.position.x = bx; v.position.z = bz; }
+                v.position.x = bx; v.position.z = bz;
                 v.rotation.y += dt * 0.5;
                 continue;
             }
@@ -161,8 +182,8 @@ export function createVehicles(game) {
                 for (const w of v.wheels) w.rotation.x += dt * 6;
                 if (Math.random() < dt * 8) game.effects.puff(v.position.clone().setY(v.position.y + 0.2), 0x8a7a58, 1, 0.9, 2.5);
                 const nx = v.position.x + Math.sin(v.rotation.y) * dt * 2.2, nz = v.position.z + Math.cos(v.rotation.y) * dt * 2.2;
-                if (trenchDist(nx, nz) > 3.4) { v.position.x = nx; v.position.z = nz; }
-                else d.think = Math.min(d.think, 1);
+                const slow = trenchDist(nx, nz) < 3.2 ? 0.5 : 1; // scavalca la trincea
+                v.position.x += (nx - v.position.x) * slow; v.position.z += (nz - v.position.z) * slow;
                 
             }
         }

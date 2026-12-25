@@ -15,6 +15,7 @@ import { createTactics } from './tactics.js';
 import { createVehicles } from './vehicles.js';
 
 import { createPlayer } from './player.js';
+import { createStrategy } from './strategia.js';
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
@@ -31,7 +32,7 @@ grad.addColorStop(0, '#5f7f9e'); grad.addColorStop(0.55, '#a9b4ac'); grad.addCol
 sg.fillStyle = grad; sg.fillRect(0, 0, 2, 256);
 scene.background = new THREE.CanvasTexture(sky);
 scene.background.colorSpace = THREE.SRGBColorSpace;
-scene.fog = new THREE.Fog(0xa9b4ac, 130, 330);
+scene.fog = new THREE.Fog(0xa9b4ac, 200, 480);
 scene.add(new THREE.HemisphereLight(0xe8eedb, 0x4a4f3a, 1.5));
 const sun = new THREE.DirectionalLight(0xffdca8, 2.6);
 sun.castShadow = true;
@@ -62,6 +63,7 @@ const player = createPlayer(game);
 const vehicles = createVehicles(game);
 const war = createWar(game);
 const war2 = createWar2(game);
+const strategy = createStrategy(game);
 game.log('Conquista la base nemica. Trincee e alture offrono copertura.');
 
 let last = performance.now();
@@ -74,13 +76,14 @@ function frame(now) {
     match.update(dt);
     if (match.state.running) {
         tactics(dt);
+        strategy(dt);
         for (const s of game.soldiers) if (!s.userData.busy && !(s.userData.possessed && !s.userData.downed)) updateAI(game, s, dt);
         vehicles(dt);
         war.step(dt);
         updateMovement(game, dt);
         player.step(dt);
     }
-    for (const s of game.soldiers) { animateSoldier(s, dt); s.position.y = heightAt(s.position.x, s.position.z) + (s.userData.carried ? 0.7 : 0) + (s.userData.jump || 0); }
+    for (const s of game.soldiers) { animateSoldier(s, dt); s.position.y = s.userData.carried && s.userData.bedY !== undefined ? s.userData.bedY : heightAt(s.position.x, s.position.z) + (s.userData.jump || 0); }
     effects.update(dt);
     if (Math.random() < dt * 14) {
         const i = Math.floor(Math.random() * 8), x = Math.sin(i * 7.3) * 90, z = Math.cos(i * 4.1) * 110;

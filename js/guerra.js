@@ -29,7 +29,7 @@ export function createWar(game) {
                     if (!game.nav.walkCell(cx, cz) || game.world.blocked[cx * MAP_SIZE + cz]) continue;
                     const x = cellCenter(cx), z = cellCenter(cz);
                     if (game.soldiers.some(o => o !== s && up(o) && o.userData.spot && d2(o.userData.spot, { x, z }) < 1.5)) continue;
-                    if (trenchDist(x, z) < 1.2 || !hasLOS(game.world, from.x, from.z, 1.45, x, z, 0.9))
+                    if ((trenchDist(x, z) >= 1.1 && trenchDist(x, z) <= 2.2) || !hasLOS(game.world, from.x, from.z, 1.45, x, z, 0.9))
                         return new THREE.Vector3(x, 0, z);
                 }
         return null;
@@ -50,7 +50,7 @@ export function createWar(game) {
         const danger = d.fear > 0.15 || d.suppressed > 0;
         const far = d.path?.length && d2(d.path.at(-1), p) > 25;
         d.running = !!(d.moving && (danger || far || d.sprint));
-        d.speed = d.running ? 4.4 : d.enemy ? 2.4 : 1.8;
+        d.speed = d.running ? 4.8 : d.enemy ? 2.9 : 2.4;
         d.sprint = false;
         if (d.busy) return;
 
@@ -61,8 +61,9 @@ export function createWar(game) {
         d.crouching = false;
         if (calm) {
             d.spot = null;
-            if (trenchDist(p.x, p.z) < 1.5) d.health = Math.min(100, d.health + dt);
-            if (d.ammo !== undefined && d.ammo < 4) { d.ammo = d.role === 'mitragliere' ? 40 : 8; d.fireCd = 2; }
+            if (trenchDist(p.x, p.z) < 2.4) d.health = Math.min(100, d.health + dt);
+            const full = { mitragliere: 150, cecchino: 10 }[d.role] ?? 30;
+            if (d.ammo !== undefined && d.ammo < full / 2) { d.ammo = full; d.fireCd = 2; }
             return;
         }
         if (threat && !d.moving) s.rotation.y = Math.atan2(threat.x - p.x, threat.z - p.z);
@@ -78,7 +79,7 @@ export function createWar(game) {
             game.effects.tracer(p.clone().setY(1.2), threat.clone().setY(1), d.team === 'blue' ? 0xffd27a : 0xff6a4a);
             for (const o of game.soldiers) if (o.userData.team !== d.team && d2(o.position, threat) < 3) o.userData.suppressed = 1.5;
         }
-        if (d.manual || !threat || d.guard) return;
+        if (d.manual || !threat || d.guard || (d.assault > game.time && d.fear < 0.8)) return;
 
         d.lastSeen = game.time;
         if (d.order?.auto) { d.order = null; d.path = null; }
@@ -97,7 +98,7 @@ export function createWar(game) {
         for (const e of [...game.soldiers, ...(game.vehicles || [])]) {
             if (e.userData.team !== 'red') continue;
             const p = e.position;
-            const seen = blues.some(b => d2(b.position, p) < 34 && hasLOS(game.world, b.position.x, b.position.z, 1.6, p.x, p.z, 1.4))
+            const seen = blues.some(b => d2(b.position, p) < 65 && hasLOS(game.world, b.position.x, b.position.z, 1.6, p.x, p.z, 1.4))
                 || shots.some(h => h.red && t - h.t < 1.5 && d2(h.a, p) < 2);
             if (seen) { e.userData.seenT = t; e.userData.ghost = p.clone(); }
             const show = t - (e.userData.seenT ?? -99) < 3;

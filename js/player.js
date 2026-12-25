@@ -2,7 +2,7 @@ import { hasLOS, heightAt } from './world.js';
 import { damage } from './combat.js';
 
 export function createPlayer(game) {
-    let me = null, yaw = 0, pitch = 0, first = false, ammo = 12, wait = 0, firing = false;
+    let me = null, yaw = 0, pitch = 0, first = false, ammo = 30, wait = 0, firing = false;
     const keys = {};
     const hud = document.createElement('div');
     hud.style.cssText = 'position:fixed;inset:0;z-index:4;pointer-events:none;display:none;place-items:center;color:#fff;font:bold 13px Arial;text-shadow:0 1px 3px #000';
@@ -16,7 +16,7 @@ export function createPlayer(game) {
     function enter() {
         const s = game.selection[0] || game.soldiers.find(u => u.userData.team === 'blue' && !u.userData.downed && !u.userData.busy);
         if (!s || s.userData.downed || s.userData.busy || s.userData.team !== 'blue') return game.log('Seleziona un soldato in piedi.', 'warn');
-        me = s; yaw = s.rotation.y; pitch = 0; ammo = 12;
+        me = s; yaw = s.rotation.y; pitch = 0; ammo = 30;
         Object.assign(s.userData, { possessed: true, manual: true, freeAt: Infinity, order: null, path: null, inCover: false });
         hud.style.display = 'grid'; button.style.display = 'none';
         game.canvas.requestPointerLock();
@@ -39,7 +39,7 @@ export function createPlayer(game) {
         keys[k] = true;
         if (k === 'p' || k === 'escape') leave();
         if (k === 'v') first = !first;
-        if (k === 'r') { ammo = 12; wait = 1.8; }
+        if (k === 'r') { ammo = 30; wait = 1.4; }
     }, true);
     addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; }, true);
     addEventListener('mousemove', e => {
@@ -54,8 +54,8 @@ export function createPlayer(game) {
     }, true);
 
     function shoot() {
-        wait = 0.22; me.userData.recoil = 1;
-        if (--ammo <= 0) { ammo = 12; wait = 1.8; }
+        wait = 0.12; me.userData.recoil = 1;
+        if (--ammo <= 0) { ammo = 30; wait = 1.4; }
         const p = me.position, cam = game.camera;
         let hit = null, best = 0.07;
         for (const o of game.soldiers) {

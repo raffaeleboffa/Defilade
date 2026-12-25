@@ -66,7 +66,7 @@ export function createRescue(game, medics) {
                         Object.assign(s.userData, { path: null, kneel: true });
                         s.rotation.y = Math.atan2(p.position.x - s.position.x, p.position.z - s.position.z);
                     }
-                    if (j.t > 2) {
+                    if (j.t > 1) {
                         d.carried = bed.visible = true; d.fallDir = -1; j.back = a.position.clone();
                         for (const s of [a, b]) Object.assign(s.userData, { kneel: false, carry: true, speed: 2 });
                     }
@@ -83,8 +83,13 @@ export function createRescue(game, medics) {
             b.userData.path = null;
             b.userData.follow = a;
             const bx = a.position.x - fx * 1.7, bz = a.position.z - fz * 1.7;
-            bed.position.set(bx, heightAt(bx, bz) + 0.88 + Math.abs(Math.sin(a.userData.anim.clock)) * 0.04, bz);
-            bed.rotation.y = a.rotation.y;
+            const ya = heightAt(a.position.x, a.position.z), yb = heightAt(b.position.x, b.position.z);
+            const tilt = Math.atan2(yb - ya, 3.4);
+            bed.position.set(bx, (ya + yb) / 2 + 0.88 + Math.abs(Math.sin(a.userData.anim.clock)) * 0.04, bz);
+            bed.rotation.order = 'YXZ';
+            bed.rotation.set(tilt, a.rotation.y, 0);
+            d.bedY = ya + (yb - ya) * (0.7 / 3.4) + 0.7;
+            d.bedPitch = tilt;
             if (dist(a.position, m) < 5) {
                 end(j);
                 Object.assign(d, { claimed: true, ward: 30, back: j.back });

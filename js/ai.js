@@ -5,14 +5,14 @@ import { fireAt, revive, kill } from './combat.js';
 import { reserveCover, releaseCover } from './soldier.js';
 
 const alive = s => !s.userData.dead && !s.userData.downed;
-const eyeOf = s => (s.userData.inCover && s.userData.fireCd > 0.35 ? SOLDIER.eyeCover : SOLDIER.eyeStand);
+const eyeOf = s => (s.userData.inCover && s.userData.fireCd > 0.18 ? SOLDIER.eyeCover : SOLDIER.eyeStand);
 
 export function canSee(game, a, b) {
     return hasLOS(game.world, a.position.x, a.position.z, eyeOf(a), b.position.x, b.position.z, eyeOf(b));
 }
 
 function canShoot(game, s, t) {
-    return s.position.distanceTo(t.position) <= (s.userData.role === 'cecchino' ? 40 : SOLDIER.fireRange) && canSee(game, s, t);
+    return s.position.distanceTo(t.position) <= (s.userData.role === 'cecchino' ? 75 : SOLDIER.fireRange) && canSee(game, s, t);
 }
 
 function shoot(game, s, t) {
@@ -20,9 +20,9 @@ function shoot(game, s, t) {
     s.rotation.y = Math.atan2(t.position.x - s.position.x, t.position.z - s.position.z);
     if (d.fireCd > 0) return;
     d.fireCd = SOLDIER.fireCooldown * (0.85 + Math.random() * 0.3) * ({ cecchino: 3, mitragliere: 0.3 }[d.role] ?? 1);
-    const mag = d.role === 'mitragliere' ? 40 : 8;
+    const mag = { mitragliere: 150, cecchino: 10 }[d.role] ?? 30;
     d.ammo = (d.ammo ?? mag) - 1;
-    if (d.ammo <= 0) { d.ammo = mag; d.fireCd = 3; } // ricarica al riparo
+    if (d.ammo <= 0) { d.ammo = mag; d.fireCd = d.role === 'mitragliere' ? 4 : 2; } // ricarica al riparo
     fireAt(game, s, t);
 }
 
@@ -52,13 +52,15 @@ function moveTo(game, s, point) {
 
 function scanEnemy(game, s) {
     const d = s.userData;
-    let best = null, bestDist = d.role === 'cecchino' ? 42 : SOLDIER.sightRange;
+    const max = d.role === 'cecchino' ? 80 : SOLDIER.sightRange;
+    const near = [];
     for (const o of game.soldiers) {
         if (o.userData.team === d.team || !alive(o)) continue;
         const dist = s.position.distanceTo(o.position);
-        if (dist < bestDist && hasLOS(game.world, s.position.x, s.position.z, SOLDIER.eyeStand, o.position.x, o.position.z, eyeOf(o))) { best = o; bestDist = dist; }
+        if (dist < max) near.push({ o, dist });
     }
-    return best;
+    near.sort((a, b) => a.dist - b.dist);
+    return near.find(({ o }) => hasLOS(game.world, s.position.x, s.position.z, SOLDIER.eyeStand, o.position.x, o.position.z, eyeOf(o)))?.o ?? null;
 }
 
 function findCover(game, s, threat) {
@@ -149,7 +151,7 @@ export function updateAI(game, s, dt) {
     if (d.scanTimer <= 0) { d.scanTimer = 0.2;
         const seen = scanEnemy(game, s);
         if (seen) { d.enemy = seen; d.seenAt = game.time; }
-        else if (d.enemy && (game.time - d.seenAt > 4 || s.position.distanceTo(d.enemy.position) > 42)) d.enemy = null;
+        else if (d.enemy && (game.time - d.seenAt > 4 || s.position.distanceTo(d.enemy.position) > 90)) d.enemy = null;
         if (d.enemy) for (const o of game.soldiers)
             if (o.userData.team === d.team && o.position.distanceTo(s.position) < 30)
                 o.userData.alert = { p: d.enemy.position.clone(), t: game.time };
@@ -228,7 +230,7 @@ export function updateAI(game, s, dt) {
     if (enemy) {
         if (d.rescueTarget) releaseRescue(s);
         const dist = s.position.distanceTo(enemy.position);
-        const danger = dist < 26;
+        const danger = dist < 45 && !(d.assault > game.time);
         if (!d.inCover && !d.coverPoint && danger && !(d.coverWait > game.time)) {
             d.coverWait = game.time + 1.5;
             const cp = findCover(game, s, enemy);

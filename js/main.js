@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createWar } from './guerra.js';
 import { createCamera } from './camera.js';
 import { buildWorld, heightAt } from './world.js';
 import { createNavigation } from './navigation.js';
@@ -58,6 +59,7 @@ const controls = createControls(game, renderer.domElement);
 const tactics = createTactics(game);
 const player = createPlayer(game);
 const vehicles = createVehicles(game);
+const war = createWar(game);
 game.log('Conquista la base nemica. Trincee e alture offrono copertura.');
 
 let last = performance.now();
@@ -72,6 +74,7 @@ function frame(now) {
         tactics(dt);
         for (const s of game.soldiers) if (!s.userData.busy && !(s.userData.possessed && !s.userData.downed)) updateAI(game, s, dt);
         vehicles(dt);
+        war.step(dt);
         updateMovement(game, dt);
         player.step(dt);
     }
@@ -95,6 +98,7 @@ function frame(now) {
         const close = cam.camera.position.distanceToSquared(s.position) < 2500;
         for (const o of s.userData.rig.small) o.visible = close;
     }
+    war.view(dt);
     renderer.render(scene, cam.camera);
     for (const s of game.soldiers) s.position.y = 0; // la logica resta sul piano
 }

@@ -103,7 +103,7 @@ export function createTactics(game) {
             const c = sites[i];
             const dist = u => Math.hypot(u.position.x - c.x, u.position.z - c.z);
             const rank = u => dist(u) + (u.userData.role === 'geniere' ? 0 : 25);
-            const danger = game.soldiers.some(o => alive(o) && o.userData.team === 'red' && Math.hypot(o.position.x - c.x, o.position.z - c.z) < 22);
+            const danger = game.soldiers.some(o => alive(o) && o.userData.team === 'red' && Math.hypot(o.position.x - c.x, o.position.z - c.z) < 22) || !!game.underFire?.(c.x, c.z);
             c.crew = c.crew.filter(u => {
                 const ok = alive(u) && !u.userData.order && !danger;
                 if (!ok) release(u);

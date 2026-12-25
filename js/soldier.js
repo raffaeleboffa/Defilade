@@ -66,6 +66,19 @@ export function createSoldier(scene, team, id, x, z, facing) {
     part(rifle, G.box, dark, 0, -0.12, 0, [0.06, 0.2, 0.1]);
     part(rifle, G.box, gear, 0, -0.04, -0.52, [0.07, 0.17, 0.24]);
     part(rifle, G.box, dark, 0, 0.11, 0.02, [0.05, 0.07, 0.22]);
+    bit(rifle, dark, 0, 0.02, 0.55, [0.035, 0.035, 0.3]);
+    bit(head, gear, 0, 0.02, 0.02, [0.4, 0.035, 0.42]);
+    const badge = new THREE.MeshBasicMaterial({ color: team === 'blue' ? 0x4da3ff : 0xff5a45 });
+    for (const k of [-1, 1]) bit(upper, badge, k * 0.36, 0.5, 0, [0.02, 0.1, 0.12]);
+    const flash = new THREE.Mesh(new THREE.OctahedronGeometry(0.13), new THREE.MeshBasicMaterial({ color: 0xffd060 }));
+    flash.position.z = 0.78; flash.scale.z = 2.2; flash.visible = false; rifle.add(flash);
+    const role = ['assaltatore', 'assaltatore', 'assaltatore', 'mitragliere', 'cecchino', 'medico', 'anticarro', 'granatiere'][id % 8];
+    const white = mat(0xeeeee4), red = mat(0xc22a20);
+    if (role === 'medico') { bit(upper, white, -0.34, 0.42, 0, [0.04, 0.2, 0.2]); bit(head, white, 0, 0.21, 0, [0.14, 0.03, 0.14]); bit(head, red, 0, 0.23, 0, [0.12, 0.02, 0.04]); bit(head, red, 0, 0.23, 0, [0.04, 0.02, 0.12]); }
+    if (role === 'cecchino') { bit(rifle, dark, 0, 0, 0.8, [0.04, 0.04, 0.6]); bit(head, uni, 0, 0.14, -0.08, [0.42, 0.14, 0.4]); }
+    if (role === 'mitragliere') { bit(rifle, dark, 0, 0, 0.6, [0.1, 0.1, 0.45]); bit(rifle, gear, 0, -0.18, 0.1, [0.18, 0.2, 0.2]); }
+    if (role === 'anticarro') bit(upper, gear, 0.1, 0.55, -0.4, [0.16, 0.16, 1.15]);
+    if (role === 'granatiere') for (const k of [-1, 0, 1]) bit(upper, dark, k * 0.13, 0.08, 0.26, [0.09, 0.12, 0.09]);
     const blood = part(root, G.blood, new THREE.MeshBasicMaterial({ color: 0x4a0d0a, transparent: true, opacity: 0.75 }), 0, 0.05, 0);
     blood.rotation.x = -Math.PI / 2;
     blood.visible = false;
@@ -73,13 +86,13 @@ export function createSoldier(scene, team, id, x, z, facing) {
     root.scale.setScalar(1.17 + (id % 7) * 0.025);
     root.position.set(x, 0, z);
     root.rotation.y = facing;
-    root.userData = { kind: 'soldier', id, team, health: SOLDIER.maxHealth, dead: false, downed: false, downTimer: 0,
+    root.userData = { role, nades: role === 'granatiere' ? 6 : 1, kind: 'soldier', id, team, health: SOLDIER.maxHealth, dead: false, downed: false, downTimer: 0,
         rescuer: null, rescueTarget: null, rescueProgress: 0, path: null, goal: null, arrived: false, repathCd: 0,
         stuckTimer: 0, stuckCount: 0, fails: 0, moving: false, speed: SOLDIER.walkSpeed, order: null, enemy: null,
         lastSeen: -99, scanTimer: (id * 0.09) % 0.3, fireCd: 0, suppressed: 0, recoil: 0, hitFlash: 0, throwT: 0,
         inCover: false, coverPoint: null, coverKey: undefined, selected: false,
         anim: { clock: id, crouch: 0, prone: 0, fall: 0 },
-        rig: { body, legs, knees, upper, head, arms, elbows, rifle, blood, materials } };
+        rig: { flash, body, legs, knees, upper, head, arms, elbows, rifle, blood, materials } };
     scene.add(root);
     return root;
 }
@@ -89,8 +102,9 @@ export function animateSoldier(s, dt) {
     const lying = d.downed || d.dead, moving = (d.moving || d.follow?.userData.moving) && !lying;
     const ease = (k, to, speed) => a[k] += (to - a[k]) * Math.min(1, dt * speed);
     ease('prone', !lying && !moving && d.suppressed > 0 && (d.inCover ? d.id % 2 : d.id % 3 === 0) ? 1 : 0, 5);
-    ease('crouch', !lying && !moving && (d.inCover ? d.fireCd > 0.35 : d.enemy) ? 1 - a.prone : 0, 7);
+    ease('crouch', !lying && !moving && (d.inCover ? d.fireCd > 0.35 : d.enemy) ? (1 - a.prone) * (d.inCover ? 1.3 : 1) : 0, 7);
     a.fall = lying ? Math.min(1, a.fall + dt * (0.5 + a.fall * 4)) : Math.max(0, a.fall - dt * 2);
+    if (d.crouching && !lying) a.crouch = 1;
     a.clock += dt * (moving ? 8 : 2);
     d.throwT = Math.max(0, d.throwT - dt);
     const c = a.crouch, p = a.prone, f = a.fall, sw = moving ? Math.sin(a.clock) : 0, cw = moving ? Math.cos(a.clock) : 0;
@@ -108,6 +122,10 @@ export function animateSoldier(s, dt) {
     const h = d.hitFlash * d.hitFlash;
     r.upper.rotation.x = c * 0.2 + (moving ? 0.18 : 0) - h * 0.7;
     r.upper.rotation.z = h * (d.id % 2 ? 0.45 : -0.45);
+    const peek = !lying && d.inCover && d.enemy && d.fireCd <= 0.35 ? (d.id % 2 ? 1 : -1) : 0;
+    a.lean = (a.lean || 0) + (peek - (a.lean || 0)) * Math.min(1, dt * 10);
+    r.upper.position.x = a.lean * 0.28;
+    r.upper.rotation.z -= a.lean * 0.4;
     r.head.rotation.set(-p * 1.2, 0, lying ? f * (d.id % 2 ? 0.6 : -0.6) : 0);
     r.rifle.rotation.x = -p * Math.PI / 2;
     if (!lying) {
@@ -120,13 +138,44 @@ export function animateSoldier(s, dt) {
     }
     r.rifle.position.set(0.08 + f * 0.6, 0.36 + p * 0.55, 0.42 - p * 0.3 - d.recoil * 0.12);
     // caduta: avanti o indietro secondo il soldato
-    const dir = d.dead && d.id % 2 ? 1 : -1;
+    const dir = d.fallDir ?? -1;
     r.body.rotation.set(p * Math.PI / 2 + dir * f * Math.PI / 2, 0, d.dead ? f * ((d.id % 5) - 2) * 0.12 : 0);
     r.body.position.set(0, p * 0.28 + f * 0.24, -p * 0.8);
     r.blood.visible = d.dead;
+    r.flash.visible = !lying && d.recoil > 0.55;
+    r.flash.rotation.z = Math.random() * 3;
+    r.upper.scale.y = d.dead ? 1 : 1 + Math.sin(a.clock * 1.3 + d.id) * 0.012;
+    r.rifle.rotation.z = !lying && d.fireCd > 1.4 ? 0.7 : 0;
     r.blood.scale.setScalar(Math.min(1, r.blood.scale.x + dt * 0.3));
     d.recoil = Math.max(0, d.recoil - dt * 6);
     d.hitFlash = Math.max(0, d.hitFlash - dt * 3);
+    if (!lying && d.guard && !moving && !d.enemy) a.crouch = 0.8;
+    if (!lying && d.kneel) {
+        r.body.position.y -= 0.45;
+        r.legs[0].rotation.x = -1.6; r.knees[0].rotation.x = 1.6; r.legs[1].rotation.x = 0; r.knees[1].rotation.x = 1.6;
+        r.upper.rotation.x = 0.4;
+        for (let i = 0; i < 2; i++) r.arms[i].rotation.x = -0.9 + Math.sin(a.clock * 4 + i * 3) * 0.25;
+    }
+    if (!lying && d.carry) {
+        r.upper.rotation.x = 0.08;
+        for (let i = 0; i < 2; i++) { r.arms[i].rotation.set(-0.25, 0, 0); r.elbows[i].rotation.x = -0.15; }
+    }
+    if (d.diveT > 0) { d.diveT -= dt; if (!lying) { const k = Math.sin((1 - d.diveT / 0.7) * Math.PI); r.body.rotation.x += k; r.body.position.y += k * 0.25; } }
+    // spinta, volo e rimbalzo
+    s.position.x += (d.kx || 0) * dt; s.position.z += (d.kz || 0) * dt;
+    const drag = Math.exp(-6 * dt); d.kx = (d.kx || 0) * drag; d.kz = (d.kz || 0) * drag;
+    if (d.air > 0 || d.vy > 0) { d.vy -= 14 * dt; d.air = Math.max(0, (d.air || 0) + d.vy * dt); if (!d.air) d.vy = 0; }
+    a.hit = a.fall >= 1 ? (a.hit || 0) + dt : 0;
+    const bounce = a.hit ? Math.abs(Math.sin(a.hit * 14)) * Math.exp(-a.hit * 6) : 0;
+    r.body.position.y += (d.air || 0) + bounce * 0.2;
+    if (d.air > 0) for (let i = 0; i < 2; i++) { r.arms[i].rotation.x += Math.sin(a.clock * 9 + i * 3); r.legs[i].rotation.x += Math.cos(a.clock * 9 + i * 3) * 0.6; }
+    // il fucile cade a terra
+    if (lying) {
+        if (r.rifle.parent !== s) s.add(r.rifle);
+        r.rifle.position.set(0.55 + f * 0.2, 0.08 + (1 - f), 0.35);
+        r.rifle.rotation.set(0, 0.5 + (d.id % 5) * 0.5, Math.PI / 2);
+    } else if (r.rifle.parent !== r.upper) r.upper.add(r.rifle);
+    if (!lying && d.carry) { r.rifle.position.set(0.1, 0.35, -0.42); r.rifle.rotation.set(-1.2, 0, 0.5); }
     for (const m of r.materials) m.emissive.setRGB(d.hitFlash * 0.5, 0, 0);
 }
 

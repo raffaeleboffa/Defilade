@@ -56,3 +56,11 @@ kbd { display: inline-block; min-width: 56px; margin-right: 6px; padding: 2px 5p
 .match-card .stats { font-size: 11px; color: #9a9c8c; margin-bottom: 22px; }
 .match-card button { padding: 12px 18px; color: #182019; background: #c9b57a; border: 0;
     font-weight: 700; letter-spacing: 1px; cursor: pointer; }
+
+#ui .panel button:not(#_) { font: 600 11px 'Segoe UI', sans-serif; letter-spacing: .5px; color: #e6dfc4; cursor: pointer;
+    padding: 7px 11px; background: linear-gradient(#46523d, #2b3427); border: 1px solid #77805f; border-radius: 4px;
+    box-shadow: 0 2px 0 #11160f; transition: filter .15s, transform .08s; }
+#ui .panel button:hover, .match-card button:hover { filter: brightness(1.25); }
+#ui .panel button:active, .match-card button:active { transform: translateY(2px); box-shadow: none; }
+.panel { border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.3); }
+.match-card button { border-radius: 4px; box-shadow: 0 3px 0 #6f6238; }

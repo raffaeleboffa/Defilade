@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heightAt } from './world.js';
 
 export function createCamera(aspect) {
-    const camera = new THREE.PerspectiveCamera(45, aspect, 0.5, 600);
+    const camera = new THREE.PerspectiveCamera(45, aspect, 0.1, 600);
     const target = new THREE.Vector3(-118, 0, 0);
     let zoom = 28, yaw = -Math.PI / 2, pitch = 0.9;
     const { clamp } = THREE.MathUtils;
@@ -10,17 +10,18 @@ export function createCamera(aspect) {
         target.y = heightAt(target.x, target.z);
         const h = Math.cos(pitch) * zoom;
         camera.position.set(target.x + Math.sin(yaw) * h, target.y + Math.sin(pitch) * zoom, target.z + Math.cos(yaw) * h);
+        camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + 0.6);
         camera.lookAt(target);
     }
     function pan(x, z) {
         const k = zoom / 38;
-        target.x = clamp(target.x + (Math.cos(yaw) * x - Math.sin(yaw) * z) * k, -145, 145);
-        target.z = clamp(target.z - (Math.sin(yaw) * x + Math.cos(yaw) * z) * k, -145, 145);
+        target.x = clamp(target.x + (Math.cos(yaw) * x - Math.sin(yaw) * z) * k, -195, 195);
+        target.z = clamp(target.z - (Math.sin(yaw) * x + Math.cos(yaw) * z) * k, -195, 195);
         apply();
     }
-    function orbit(dx, dy) { yaw -= dx * 0.006; pitch = clamp(pitch + dy * 0.004, 0.55, 1.35); apply(); }
+    function orbit(dx, dy) { yaw -= dx * 0.006; pitch = clamp(pitch + dy * 0.004, -0.2, 1.55); apply(); }
     const rotate = s => { yaw += s; apply(); };
-    const zoomBy = d => { zoom = clamp(zoom * Math.exp(d * 0.0012), 18, 150); apply(); };
+    const zoomBy = d => { zoom = clamp(zoom * Math.exp(d * 0.0012), 3, 220); apply(); };
     const resize = a => { camera.aspect = a; camera.updateProjectionMatrix(); };
     apply();
     return { camera, target, pan, orbit, rotate, zoomBy, resize };

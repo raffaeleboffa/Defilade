@@ -8,6 +8,8 @@ export function fireAt(game, shooter, target) {
     const sd = shooter.userData, td = target.userData;
     const dist = shooter.position.distanceTo(target.position);
     let p = 0.62 - (dist / SOLDIER.fireRange) * 0.3;
+    if (sd.role === 'cecchino') p = 0.85;
+    if (sd.role === 'mitragliere') p *= 0.6;
     if (td.inCover) p *= 0.5;
     if (sd.moving) p *= 0.55;
     if (td.moving) p *= 0.8;
@@ -32,7 +34,7 @@ export function fireAt(game, shooter, target) {
         if (od.team !== td.team || od.dead || od.downed || o === target) continue;
         if (Math.hypot(o.position.x - to.x, o.position.z - to.z) < 2.2) od.suppressed = Math.max(od.suppressed, 1.2);
     }
-    if (hit) damage(game, target, Math.random() < 0.12 ? 200 : 45 + Math.random() * 35, shooter);
+    if (hit) damage(game, target, Math.random() < 0.12 ? 200 : sd.role === 'cecchino' ? 95 : 45 + Math.random() * 35, shooter);
     return hit;
 }
 
@@ -40,6 +42,13 @@ export function damage(game, s, amount, source) {
     const d = s.userData;
     if (d.dead) return;
     d.health -= amount;
+    if (source) {
+        const x = s.position.x - source.position.x, z = s.position.z - source.position.z, l = Math.hypot(x, z) || 1;
+        const force = amount > 90 ? 6 : 2;
+        d.kx = x / l * force; d.kz = z / l * force;
+        if (!d.downed) d.fallDir = x * Math.sin(s.rotation.y) + z * Math.cos(s.rotation.y) > 0 ? 1 : -1;
+        if (amount > 90) d.vy = 4;
+    }
     d.hitFlash = 1;
     if (d.downed) { kill(game, s, source); return; }
     if (d.health <= 0) { d.health = 0; down(game, s); }

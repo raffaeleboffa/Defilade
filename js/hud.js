@@ -58,6 +58,14 @@ export function createHUD(game) {
             ctx.strokeRect(x, y, w, h);
         }
 
+        const mx = innerWidth / 2 - 90, my = innerHeight - 226;
+        ctx.fillStyle = 'rgba(14,20,16,0.85)'; ctx.fillRect(mx, my, 180, 180);
+        ctx.strokeStyle = '#59634e'; ctx.lineWidth = 1; ctx.strokeRect(mx, my, 180, 180);
+        const dot = (p, color, size) => { ctx.fillStyle = color; ctx.fillRect(mx + (p.x + 200) * 0.45 - size / 2, my + (p.z + 200) * 0.45 - size / 2, size, size); };
+        dot({ x: -130, z: 0 }, '#31536f', 10); dot({ x: 130, z: 0 }, '#6f3a31', 10);
+        for (const s of game.soldiers) if (!s.userData.dead) dot(s.position, s.userData.selected ? '#ffe28a' : s.userData.team === 'blue' ? '#6db3ff' : '#ff6b58', 3);
+        for (const v of game.vehicles || []) if (v.userData.hp > 0) dot(v.position, v.userData.team === 'blue' ? '#6db3ff' : '#ff6b58', 6);
+
         for (const s of game.soldiers) {
             const d = s.userData;
             if (d.dead) continue;
@@ -69,6 +77,8 @@ export function createHUD(game) {
                 ctx.beginPath();
                 ctx.ellipse(f.x, f.y, 13, 7, 0, 0, Math.PI * 2);
                 ctx.stroke();
+                ctx.fillStyle = '#f0d58a'; ctx.font = '10px Arial'; ctx.textAlign = 'center';
+                ctx.fillText(d.role.toUpperCase(), f.x, f.y + 18); ctx.textAlign = 'start';
             }
 
             if (d.selected || d.downed || d.health < SOLDIER.maxHealth) {

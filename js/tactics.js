@@ -19,10 +19,10 @@ export function createTactics(game) {
         game.soldiers.push(s);
         return s;
     }
-    for (let i = 0; i < 24; i++) spawn('blue', BASES.blue.x + 3 + (i % 3) * 2, (i - 12) * 1.1);
+    for (let i = 0; i < 36; i++) spawn('blue', BASES.blue.x + 3 + (i % 4) * 2, (i - 18) * 0.9);
     // presidi nemici nelle trincee e alla base
-    for (const [x, z] of [[-16, -30], [-16, 30], [31, -24], [31, 24], [66, -15], [66, 15], [78, 0], [90, 0], [102, -30], [102, 30], [126, 0]])
-        for (let i = 0; i < 7; i++) {
+    for (const [x, z] of [[-16, -30], [-16, 30], [31, -24], [31, 24], [66, -15], [66, 15], [78, 0], [90, 0], [102, -30], [102, 30], [126, 0], [20, -165], [20, 165]])
+        for (let i = 0; i < 8; i++) {
             const p = game.nav.nearestWalkable(x, z + (i - 3) * 2);
             spawn('red', p.x, p.z).userData.home = p;
         }
@@ -38,16 +38,26 @@ export function createTactics(game) {
     function command() {
         for (const s of game.soldiers) {
             const d = s.userData;
+            if (d.manual || TACTICS[tactic] !== 'difesa') d.guard = false;
             if (!alive(s) || d.manual || d.busy) continue;
+            if (d.order?.auto) {
+                if (!d.mark || s.position.distanceTo(d.mark) > 1) { d.mark = s.position.clone(); d.markT = game.time; }
+                else if (game.time - d.markT > 5) { Object.assign(d, { order: null, path: null, goal: null, fails: 0, rescueTarget: null }); d.markT = game.time; }
+            }
             const hurtNear = game.soldiers.some(o => o !== s && o.userData.team === d.team && o.userData.downed
-                && !o.userData.dead && !o.userData.ward && o.position.distanceTo(s.position) < 20);
-            if (d.enemy || hurtNear) { if (d.order?.auto) { d.order = null; d.path = null; } continue; }
+                && !o.userData.dead && !o.userData.ward && !o.userData.claimed && (!o.userData.rescuer || o.userData.rescuer === s) && o.position.distanceTo(s.position) < 20);
+            if (d.enemy || game.time - d.lastSeen < 6 || hurtNear) { if (d.order?.auto) { d.order = null; d.path = null; } continue; }
             if (d.order) continue;
             const lane = (d.id % 6 - 2.5) * 3;
             if (d.team === 'red') {
                 if (d.home) go(s, d.home.x, d.home.z);
                 else go(s, BASES.blue.x, lane / 3);
-            } else if (TACTICS[tactic] === 'difesa') go(s, -90, lane * 3);
+            } else if (TACTICS[tactic] === 'difesa') {
+                const z = -27 + (d.id * 7 % 37) * 1.5, x = d.id % 3 ? -62 : -100 + 5 * (z + 40) / 70;
+                d.guard = Math.hypot(s.position.x - x, s.position.z - z) < 2.5;
+                if (d.guard) s.rotation.y = Math.PI / 2;
+                else s.userData.order = { type: 'move', point: game.nav.nearestWalkable(x, z), auto: true };
+            }
             else if (TACTICS[tactic] === 'aggiramento' && s.position.x < 90) {
                 go(s, Math.min(95, s.position.x + 25), (d.id % 2 ? 90 : -90) + lane);
             } else go(s, BASES.red.x, s.position.x < 95 ? lane * 2 : lane / 3);
@@ -127,7 +137,7 @@ export function createTactics(game) {
         for (const c of camps) if ((c.t -= dt) <= 0) {
             c.t = 30;
             const p = game.nav.nearestWalkable(c.x + 3, c.z);
-            if (p && game.soldiers.filter(s => alive(s) && s.userData.team === 'blue').length < 40) spawn('blue', p.x, p.z);
+            if (p && game.soldiers.filter(s => alive(s) && s.userData.team === 'blue').length < 55) spawn('blue', p.x, p.z);
         }
         for (const s of game.soldiers) {
             const d = s.userData;

@@ -165,6 +165,8 @@ export function createControls(game, dom) {
         if (x || z) game.cam.pan(x, z);
         if (keys.q) game.cam.rotate(-1.6 * dt);
         if (keys.e) game.cam.rotate(1.6 * dt);
+        const ox = (keys.arrowright ? 1 : 0) - (keys.arrowleft ? 1 : 0), oy = (keys.arrowup ? 1 : 0) - (keys.arrowdown ? 1 : 0);
+        if (ox || oy) game.cam.orbit(ox * 250 * dt, oy * 250 * dt);
     }
 
     function prune() {

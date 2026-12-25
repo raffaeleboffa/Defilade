@@ -12,6 +12,7 @@ import { updateMovement } from './movement.js';
 import { createTactics } from './tactics.js';
 import { createVehicles } from './vehicles.js';
 
+import { createPlayer } from './player.js';
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
@@ -21,7 +22,13 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.getElementById('game-container').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xa9b4ac);
+const sky = document.createElement('canvas');
+sky.width = 2; sky.height = 256;
+const sg = sky.getContext('2d'), grad = sg.createLinearGradient(0, 0, 0, 256);
+grad.addColorStop(0, '#5f7f9e'); grad.addColorStop(0.55, '#a9b4ac'); grad.addColorStop(1, '#d8c7a0');
+sg.fillStyle = grad; sg.fillRect(0, 0, 2, 256);
+scene.background = new THREE.CanvasTexture(sky);
+scene.background.colorSpace = THREE.SRGBColorSpace;
 scene.fog = new THREE.Fog(0xa9b4ac, 130, 330);
 scene.add(new THREE.HemisphereLight(0xe8eedb, 0x4a4f3a, 1.5));
 const sun = new THREE.DirectionalLight(0xffdca8, 2.6);
@@ -49,6 +56,7 @@ game.log = (text, kind) => hud.log(text, kind);
 const match = createMatch(game);
 const controls = createControls(game, renderer.domElement);
 const tactics = createTactics(game);
+const player = createPlayer(game);
 const vehicles = createVehicles(game);
 game.log('Conquista la base nemica. Trincee e alture offrono copertura.');
 
@@ -57,13 +65,15 @@ function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
+    game.pathBudget = 8;
     controls.update(dt);
     match.update(dt);
     if (match.state.running) {
         tactics(dt);
-        for (const s of game.soldiers) if (!s.userData.busy) updateAI(game, s, dt);
+        for (const s of game.soldiers) if (!s.userData.busy && !(s.userData.possessed && !s.userData.downed)) updateAI(game, s, dt);
         vehicles(dt);
         updateMovement(game, dt);
+        player.step(dt);
     }
     for (const s of game.soldiers) { animateSoldier(s, dt); s.position.y = heightAt(s.position.x, s.position.z) + (s.userData.carried ? 0.7 : 0) + (s.userData.jump || 0); }
     effects.update(dt);
@@ -80,6 +90,7 @@ function frame(now) {
     hud.draw();
     sun.target.position.copy(cam.target);
     sun.position.set(cam.target.x - 30, 80, cam.target.z + 35);
+    player.view();
     renderer.render(scene, cam.camera);
     for (const s of game.soldiers) s.position.y = 0; // la logica resta sul piano
 }

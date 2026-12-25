@@ -12,16 +12,17 @@ export function canSee(game, a, b) {
 }
 
 function canShoot(game, s, t) {
-    return s.position.distanceTo(t.position) <= SOLDIER.fireRange && canSee(game, s, t);
+    return s.position.distanceTo(t.position) <= (s.userData.role === 'cecchino' ? 40 : SOLDIER.fireRange) && canSee(game, s, t);
 }
 
 function shoot(game, s, t) {
     const d = s.userData;
     s.rotation.y = Math.atan2(t.position.x - s.position.x, t.position.z - s.position.z);
     if (d.fireCd > 0) return;
-    d.fireCd = SOLDIER.fireCooldown * (0.85 + Math.random() * 0.3);
-    d.ammo = (d.ammo ?? 8) - 1;
-    if (d.ammo <= 0) { d.ammo = 8; d.fireCd = 3; } // ricarica al riparo
+    d.fireCd = SOLDIER.fireCooldown * (0.85 + Math.random() * 0.3) * ({ cecchino: 3, mitragliere: 0.3 }[d.role] ?? 1);
+    const mag = d.role === 'mitragliere' ? 40 : 8;
+    d.ammo = (d.ammo ?? mag) - 1;
+    if (d.ammo <= 0) { d.ammo = mag; d.fireCd = 3; } // ricarica al riparo
     fireAt(game, s, t);
 }
 
@@ -33,9 +34,10 @@ function stop(s) {
 function moveTo(game, s, point) {
     const d = s.userData;
     if (d.path && d.goal && d.goal.distanceToSquared(point) < 1.0) return true;
-    if (d.repathCd > 0) return false;
+    if (d.repathCd > 0 || game.pathBudget <= 0) return false;
     d.goal = point.clone();
     d.repathCd = 0.6;
+    game.pathBudget--;
     const path = game.nav.findPath(s.position, point);
     if (!path || path.length === 0) {
         d.path = null;
@@ -50,11 +52,11 @@ function moveTo(game, s, point) {
 
 function scanEnemy(game, s) {
     const d = s.userData;
-    let best = null, bestDist = SOLDIER.sightRange;
+    let best = null, bestDist = d.role === 'cecchino' ? 42 : SOLDIER.sightRange;
     for (const o of game.soldiers) {
         if (o.userData.team === d.team || !alive(o)) continue;
         const dist = s.position.distanceTo(o.position);
-        if (dist < bestDist && canSee(game, s, o)) { best = o; bestDist = dist; }
+        if (dist < bestDist && hasLOS(game.world, s.position.x, s.position.z, SOLDIER.eyeStand, o.position.x, o.position.z, eyeOf(o))) { best = o; bestDist = dist; }
     }
     return best;
 }
@@ -63,7 +65,7 @@ function findCover(game, s, threat) {
     const sx = cellOf(s.position.x), sz = cellOf(s.position.z);
     const tp = threat.position;
     let best = null, bestScore = -Infinity;
-    const R = 9;
+    const R = 12;
     for (let dx = -R; dx <= R; dx++) {
         for (let dz = -R; dz <= R; dz++) {
             const cx = sx + dx, cz = sz + dz;
@@ -75,7 +77,9 @@ function findCover(game, s, threat) {
             if (dThreat < 4) continue;
             if (hasLOS(game.world, tp.x, tp.z, SOLDIER.eyeStand, px, pz, SOLDIER.eyeCover)) continue;
             const dMe = Math.hypot(px - s.position.x, pz - s.position.z);
-            const score = -dMe + Math.min(dThreat, 15) * 0.2 + (hasLOS(game.world, tp.x, tp.z, SOLDIER.eyeStand, px, pz, SOLDIER.eyeStand) ? 6 : 0);
+            if (!hasLOS(game.world, tp.x, tp.z, SOLDIER.eyeStand, px, pz, SOLDIER.eyeStand)) continue;
+            if ([...game.reserved].some(([k, u]) => u !== s && Math.hypot(cellCenter(Math.floor(k / MAP_SIZE)) - px, cellCenter(k % MAP_SIZE) - pz) < 1.6)) continue;
+            const score = -dMe + Math.min(dThreat, 15) * 0.2;
             if (score > bestScore) { bestScore = score; best = new THREE.Vector3(px, 0, pz); }
         }
     }
@@ -86,6 +90,7 @@ function leaveCover(game, s) {
     const d = s.userData;
     d.inCover = false;
     d.coverPoint = null;
+    d.coverWait = game.time + 6;
     releaseCover(game, s);
 }
 
@@ -116,7 +121,8 @@ function handleRescue(game, s, dt) {
     }
     if (s.position.distanceTo(t.position) <= SOLDIER.rescueRange) {
         stop(s);
-        d.rescueProgress += dt;
+        d.rescueProgress += dt * (d.role === 'medico' ? 2.5 : 1);
+        d.kneel = true;
         if (d.rescueProgress >= SOLDIER.rescueTime) { revive(game, t); releaseRescue(s); }
     } else {
         moveTo(game, s, t.position);
@@ -140,9 +146,12 @@ export function updateAI(game, s, dt) {
     d.suppressed = Math.max(0, d.suppressed - dt);
     d.repathCd -= dt;
     d.scanTimer -= dt;
-    if (d.scanTimer <= 0) { d.scanTimer = 0.3; d.enemy = scanEnemy(game, s);
+    if (d.scanTimer <= 0) { d.scanTimer = 0.2;
+        const seen = scanEnemy(game, s);
+        if (seen) { d.enemy = seen; d.seenAt = game.time; }
+        else if (d.enemy && (game.time - d.seenAt > 4 || s.position.distanceTo(d.enemy.position) > 42)) d.enemy = null;
         if (d.enemy) for (const o of game.soldiers)
-            if (o.userData.team === d.team && o.position.distanceTo(s.position) < 18)
+            if (o.userData.team === d.team && o.position.distanceTo(s.position) < 30)
                 o.userData.alert = { p: d.enemy.position.clone(), t: game.time };
     }
     if (d.enemy && !alive(d.enemy)) d.enemy = null;
@@ -150,7 +159,17 @@ export function updateAI(game, s, dt) {
     const arrived = d.arrived;
     d.arrived = false;
     const enemy = d.enemy;
-    d.sprint = d.healing = false;
+    d.sprint = d.healing = d.kneel = false;
+    if (d.role === 'medico') for (const o of game.soldiers)
+        if (o.userData.team === d.team && alive(o) && o.position.distanceTo(s.position) < 6) o.userData.health = Math.min(100, o.userData.health + dt * 4);
+    if (d.role !== 'anticarro' && !d.guard && (!d.order || d.order.auto) && !(d.danger?.until > game.time)) {
+        const tank = (game.vehicles || []).find(v => v.userData.hp > 0 && v.userData.team !== d.team && v.position.distanceTo(s.position) < 22);
+        if (tank) {
+            const ang = Math.atan2(s.position.x - tank.position.x, s.position.z - tank.position.z) + (d.id % 5 - 2) * 0.55;
+            d.danger = { until: game.time + 2, to: s.position.clone().set(s.position.x + Math.sin(ang) * 10, 0, s.position.z + Math.cos(ang) * 10) };
+            d.diveT = 0.7; d.inCover = false; d.coverPoint = null; releaseCover(game, s);
+        }
+    }
     if (d.danger && game.time < d.danger.until) { d.sprint = true; moveTo(game, s, d.danger.to); return; }
     const free = !d.order || d.order.auto;
     if (free && enemy && d.health < 35) {
@@ -198,6 +217,12 @@ export function updateAI(game, s, dt) {
         }
     }
 
+    if (d.guard) {
+        if (enemy && canShoot(game, s, enemy)) { stop(s); shoot(game, s, enemy); }
+        else if (enemy || !handleRescue(game, s, dt)) stop(s);
+        return;
+    }
+
     const auto = d.team === 'red' ? game.time > AI_ADVANCE_DELAY : game.autoAdvance;
 
     if (enemy) {
@@ -207,13 +232,14 @@ export function updateAI(game, s, dt) {
         if (!d.inCover && !d.coverPoint && danger && !(d.coverWait > game.time)) {
             d.coverWait = game.time + 1.5;
             const cp = findCover(game, s, enemy);
-            if (cp) { d.coverPoint = cp; reserveCover(game, s, cp); }
+            if (cp) { d.coverPoint = cp; reserveCover(game, s, cp); d.coverSince = game.time; }
         }
         if (d.coverPoint && !d.inCover) {
-            if (arrived || s.position.distanceTo(d.coverPoint) < 0.35) {
+            if (arrived || s.position.distanceTo(d.coverPoint) < 1) {
                 d.inCover = true;
                 stop(s);
             } else {
+                if (game.time - d.coverSince > 5) { leaveCover(game, s); return; }
                 moveTo(game, s, d.coverPoint);
                 if (d.fails > 3) { leaveCover(game, s); d.fails = 0; }
                 return;
@@ -222,7 +248,7 @@ export function updateAI(game, s, dt) {
         if (d.inCover) {
             stop(s);
             if (canShoot(game, s, enemy)) { d.sawAt = game.time; shoot(game, s, enemy); }
-            else if (d.fireCd <= 0 && game.time - (d.sawAt ?? 0) > 4) leaveCover(game, s);
+            else if (d.fireCd <= 0 && game.time - (d.sawAt ?? 0) > 2.5) leaveCover(game, s);
             return;
         }
         // aggiramento del nemico riparato
@@ -231,7 +257,8 @@ export function updateAI(game, s, dt) {
             const side = enemy.position.clone();
             side.x += (enemy.position.z - s.position.z) * k;
             side.z -= (enemy.position.x - s.position.x) * k;
-            moveTo(game, s, side);
+            if (!(d.flankUntil > game.time)) { d.flank = side; d.flankUntil = game.time + 4; }
+            moveTo(game, s, d.flank);
             return;
         }
         if (canShoot(game, s, enemy)) { stop(s); shoot(game, s, enemy); return; }
@@ -244,7 +271,7 @@ export function updateAI(game, s, dt) {
         leaveCover(game, s);
     }
     if (handleRescue(game, s, dt)) return;
-    if (d.alert && game.time - d.alert.t < 8 && s.position.distanceTo(d.alert.p) > 14) { moveTo(game, s, d.alert.p); return; }
+    if (d.alert && game.time - d.alert.t < 12 && s.position.distanceTo(d.alert.p) > 8) { moveTo(game, s, d.alert.p); return; }
 
     if (auto) {
         const base = BASES[d.team === 'blue' ? 'red' : 'blue'];

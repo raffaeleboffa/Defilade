@@ -19,7 +19,7 @@ function craterAt(x, z) {
     return depth;
 }
 
-function trenchDist(x, z) {
+export function trenchDist(x, z) {
     let best = 99;
     for (const [ax, az, bx, bz] of TRENCHES) {
         const dx = bx - ax, dz = bz - az;
@@ -34,7 +34,7 @@ export function heightAt(x, z) {
     let h = Math.sin(x * 0.07) * Math.cos(z * 0.09) * 0.8;
     for (const [hx, hz, top, r] of HILLS) h += top * Math.exp(-((x - hx) ** 2 + (z - hz) ** 2) / (r * r));
     for (const b of Object.values(BASES)) h *= Math.max(0, Math.min(1, (Math.hypot(x - b.x, z - b.z) - 12) / 14));
-    return h - hole - 1.1 * Math.max(0, Math.min(1, 2.4 - trenchDist(x, z)));
+    return h - hole - 1.15 * Math.max(0, Math.min(1, (2.4 - trenchDist(x, z)) * 1.4));
 }
 
 export function hasLOS(world, ax, az, ea, bx, bz, eb) {
@@ -63,7 +63,7 @@ export function addBox(world, scene, x, z, w, d, h, m, solid = true) {
             if (!inMap(cx, cz)) continue;
             const i = cx * MAP_SIZE + cz;
             world.blocked[i] = h <= 1.3 && world.blocked[i] !== 1 ? 2 : 1;
-            world.height[i] = Math.max(world.height[i], y + h);
+            if (w * d >= 1) world.height[i] = Math.max(world.height[i], y + h);
         }
     return mesh;
 }
@@ -90,8 +90,8 @@ export function buildWorld(scene) {
 
     let seed = 1 + Math.floor(Math.random() * 1e6);
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 850; i++) {
-        const x = rnd() * 288 - 144, z = rnd() * 288 - 144;
+    for (let i = 0; i < 1400; i++) {
+        const x = rnd() * 388 - 194, z = rnd() * 388 - 194;
         if (Math.abs(z) < 5 || trenchDist(x, z) < 4 || Object.values(BASES).some(b => Math.hypot(x - b.x, z - b.z) < 18)) continue;
         if (i % 14 === 0) { addBox(world, scene, x, z, 7, 6, 3.5, 'wall'); addBox(world, scene, x, z, 7.4, 6.4, 3.8, 'roof', false).scale.y = 0.08; }
         else if (i % 6 === 0) addBox(world, scene, x, z, 2 + rnd() * 2, 2, 1 + rnd(), 'rock');
@@ -111,7 +111,7 @@ export function buildWorld(scene) {
     const grass = new THREE.InstancedMesh(new THREE.ConeGeometry(0.18, 0.55, 4), mat(0xffffff), 22000);
     const o = new THREE.Object3D();
     for (let i = 0; i < 22000; i++) {
-        const x = rnd() * 294 - 147, z = rnd() * 294 - 147, flower = i % 30 === 0;
+        const x = rnd() * 394 - 197, z = rnd() * 394 - 197, flower = i % 30 === 0;
         o.position.set(x, heightAt(x, z) + 0.2, z);
         o.scale.setScalar(Math.abs(z) < 4 ? 0.01 : 0.5 + rnd());
         o.updateMatrix();
@@ -153,6 +153,35 @@ export function buildWorld(scene) {
         ring.rotation.x = Math.PI / 2;
         ring.position.set(b.x, 0.15, b.z);
         scene.add(ring);
+    }
+    const bags = [], planks = [];
+    for (const [ax, az, bx, bz] of TRENCHES) {
+        const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len, ang = Math.atan2(ux, uz);
+        for (let t = 0, n = 0; t <= len; t += 0.75, n++) {
+            const cx = ax + ux * t, cz = az + uz * t, floor = heightAt(cx, cz);
+            planks.push([cx, floor + 0.06, cz, ang, 1.5, 0.08, 0.55]);
+            for (const k of [-1, 1]) {
+                const at = o => [cx - uz * o * k, cz + ux * o * k];
+                const [px, pz] = at(1.8);
+                if (trenchDist(px, pz) > 1.6) {
+                    planks.push([px, floor + 0.5, pz, ang, 0.1, 1, 0.68]);
+                    if (n % 3 === 0) planks.push([px, floor + 0.65, pz, ang, 0.18, 1.3, 0.14]);
+                }
+                for (let row = 0; row < 2; row++) {
+                    const [sx, sz] = at(2.5 + row * 0.08);
+                    if (trenchDist(sx, sz) > 2.3 && (row === 0 || n % 2)) bags.push([sx, heightAt(sx, sz) + 0.12 + row * 0.22, sz, ang, 0.5, 0.26, 0.74]);
+                }
+            }
+        }
+    }
+    for (const [items, geo, color] of [[bags, new THREE.DodecahedronGeometry(0.6), 0xa8946a], [planks, new THREE.BoxGeometry(1, 1, 1), 0x604a30]]) {
+        const im = new THREE.InstancedMesh(geo, mat(color), items.length);
+        items.forEach(([x, y, z, a, sx, sy, sz], i) => {
+            o.position.set(x, y, z); o.rotation.set(0, a, 0); o.scale.set(sx, sy, sz); o.updateMatrix();
+            im.setMatrixAt(i, o.matrix);
+        });
+        im.castShadow = im.receiveShadow = true;
+        scene.add(im);
     }
     return world;
 }

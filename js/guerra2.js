@@ -113,7 +113,7 @@ export function createWar2(game) {
 
                 // trincee: scavalcare il parapetto, scendere e risalire
                 const x = s.position.x, z = s.position.z, td = trenchDist(x, z);
-                if (d.moving && d.lastTd !== undefined && (d.lastTd - 4) * (td - 4) < 0 && !d.jump) d.vj = 3.6;
+                if (d.moving && d.lastTd !== undefined && (d.lastTd - 1.1) * (td - 1.1) < 0 && !d.jump) d.vj = 3.6;
                 d.lastTd = td;
                 if (d.moving && td < 4.2 && td > 1.2) {
                     const fx = Math.sin(s.rotation.y), fz = Math.cos(s.rotation.y);

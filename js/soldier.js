@@ -1,6 +1,7 @@
 import { heightAt } from './world.js';
 import * as THREE from 'three';
 import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SOLDIER, MAP_SIZE } from './config.js';
 import { cellOf } from './world.js';
 
@@ -62,6 +63,44 @@ const G = { thigh: lathe([[0, -0.25], [0.07, -0.23], [0.085, -0.1], [0.118, 0.08
     head: new THREE.SphereGeometry(0.15, 16, 14).scale(0.88, 1.1, 0.98), box: softBox(),
     helmet: lathe([[0.19, -0.03], [0.202, -0.005], [0.18, 0.06], [0.125, 0.14], [0, 0.175]]), blood: new THREE.CircleGeometry(0.8, 18) };
 
+let soldierTemplate = null;
+const pendingSoldierModels = [];
+new GLTFLoader().load('./assets/soldier.glb', gltf => {
+    soldierTemplate = gltf.scene;
+    for (const attach of pendingSoldierModels.splice(0)) attach();
+}, undefined, error => console.warn('Impossibile caricare assets/soldier.glb; uso il modello procedurale.', error));
+
+function attachSoldierModel(root, modelBody, body, team) {
+    if (!soldierTemplate) {
+        pendingSoldierModels.push(() => attachSoldierModel(root, modelBody, body, team));
+        return;
+    }
+    const model = soldierTemplate.clone(true);
+    const bounds = new THREE.Box3().setFromObject(model);
+    const size = bounds.getSize(new THREE.Vector3());
+    const targetHeight = 2.05;
+    model.scale.setScalar(targetHeight / Math.max(size.y, 0.001));
+    model.updateMatrixWorld(true);
+    bounds.setFromObject(model);
+    model.position.set(-(bounds.min.x + bounds.max.x) / 2, -bounds.min.y, -(bounds.min.z + bounds.max.z) / 2);
+    const teamTint = team === 'blue' ? 0xe1e8d7 : 0xe9d2bd;
+    model.traverse(object => {
+        if (!object.isMesh) return;
+        object.castShadow = true;
+        object.receiveShadow = true;
+        object.userData.owner = root;
+        const tintMaterial = material => {
+            const copy = material.clone();
+            copy.color.multiply(new THREE.Color(teamTint));
+            return copy;
+        };
+        object.material = Array.isArray(object.material) ? object.material.map(tintMaterial) : tintMaterial(object.material);
+    });
+    modelBody.add(model);
+    modelBody.visible = true;
+    body.visible = false;
+}
+
 export function createSoldier(scene, team, id, x, z, facing) {
     const [cu, cg] = team === 'blue' ? [0x586e45, 0x35402b] : [0x8d6345, 0x4a3022];
     const materials = [];
@@ -76,8 +115,10 @@ export function createSoldier(scene, team, id, x, z, facing) {
     }
     const face = mat(skin.color.getHex()); face.map = FACES[id % 4];
     const small = [];
-    const root = new THREE.Group(), body = new THREE.Group();
-    root.add(body);
+    const root = new THREE.Group(), body = new THREE.Group(), modelBody = new THREE.Group();
+    root.add(body, modelBody);
+    modelBody.visible = false;
+    attachSoldierModel(root, modelBody, body, team);
     const group = (p, x, y, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
     const part = (p, geo, m, x, y, z, s) => {
         const o = new THREE.Mesh(geo, m);
@@ -167,7 +208,7 @@ export function createSoldier(scene, team, id, x, z, facing) {
         lastSeen: -99, scanTimer: (id * 0.09) % 0.3, fireCd: 0, suppressed: 0, recoil: 0, hitFlash: 0, throwT: 0,
         inCover: false, coverPoint: null, coverKey: undefined, selected: false,
         anim: { clock: id, crouch: 0, prone: 0, fall: 0 },
-        rig: { small, flash, body, legs, knees, upper, head, arms, elbows, rifle, blood, materials } };
+        rig: { small, flash, body, modelBody, legs, knees, upper, head, arms, elbows, rifle, blood, materials } };
     scene.add(root);
     return root;
 }
@@ -270,6 +311,13 @@ export function animateSoldier(s, dt) {
     a.hit = a.fall >= 1 ? (a.hit || 0) + dt : 0;
     const bounce = a.hit ? Math.abs(Math.sin(a.hit * 14)) * Math.exp(-a.hit * 6) : 0;
     r.body.position.y += (d.air || 0) + bounce * 0.2;
+    if (r.modelBody.visible) {
+        r.modelBody.position.copy(r.body.position);
+        r.modelBody.rotation.copy(r.body.rotation);
+        r.modelBody.position.y -= c * 0.22;
+        if (moving) r.modelBody.position.y += Math.abs(Math.sin(a.clock)) * 0.045;
+        if (r.flash.visible) r.modelBody.rotation.x -= 0.025;
+    }
     if (d.air > 0) for (let i = 0; i < 2; i++) { r.arms[i].rotation.x += Math.sin(a.clock * 9 + i * 3); r.legs[i].rotation.x += Math.cos(a.clock * 9 + i * 3) * 0.6; }
     // il fucile cade a terra
     if (lying) {

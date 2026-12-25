@@ -36,7 +36,7 @@ export function createWar2(game) {
         const cell = MAP_SIZE / N;
         data.fill(0);
         for (const s of eyes) {
-            const cx = (s.position.x + MAP_SIZE / 2) / cell, cz = (s.position.z + MAP_SIZE / 2) / cell, R = 34 / cell;
+            const cx = (s.position.x + MAP_SIZE / 2) / cell, cz = (s.position.z + MAP_SIZE / 2) / cell, R = 65 / cell;
             for (let j = Math.max(0, Math.floor(cz - R)); j <= Math.min(N - 1, cz + R); j++)
                 for (let i = Math.max(0, Math.floor(cx - R)); i <= Math.min(N - 1, cx + R); i++) {
                     const v = Math.min(255, Math.max(0, (R - Math.hypot(i - cx, j - cz)) * 130));

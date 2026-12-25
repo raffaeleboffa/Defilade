@@ -14,6 +14,8 @@ import { updateMovement } from './movement.js';
 import { createTactics } from './tactics.js';
 import { createVehicles } from './vehicles.js';
 
+import { createBrain } from './cervello.js';
+import { createLook } from './aspetto.js';
 import { createPlayer } from './player.js';
 import { createStrategy } from './strategia.js';
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -64,6 +66,8 @@ const vehicles = createVehicles(game);
 const war = createWar(game);
 const war2 = createWar2(game);
 const strategy = createStrategy(game);
+const brain = createBrain(game);
+const look = createLook(game);
 game.log('Conquista la base nemica. Trincee e alture offrono copertura.');
 
 let last = performance.now();
@@ -75,6 +79,7 @@ function frame(now) {
     controls.update(dt);
     match.update(dt);
     if (match.state.running) {
+        brain.step(dt);
         tactics(dt);
         strategy(dt);
         for (const s of game.soldiers) if (!s.userData.busy && !(s.userData.possessed && !s.userData.downed)) updateAI(game, s, dt);
@@ -105,6 +110,8 @@ function frame(now) {
     }
     war.view(dt);
     war2.view(dt);
+    look();
+    brain.view(dt);
     renderer.render(scene, cam.camera);
     for (const s of game.soldiers) s.position.y = 0; // la logica resta sul piano
 }

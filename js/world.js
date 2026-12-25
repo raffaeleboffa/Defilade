@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildTrenches, TW, TD } from './trincee.js';
 import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
 import { MAP_SIZE, HALF, BASES, BASE_RADIUS } from './config.js';
 
@@ -44,7 +45,7 @@ export function heightAt(x, z) {
     for (const b of Object.values(BASES)) h *= Math.max(0, Math.min(1, (Math.hypot(x - b.x, z - b.z) - 12) / 14));
     const td = trenchDist(x, z), ramp = v => Math.max(0, Math.min(1, v));
     // parete fino al gradino di tiro (-1.1), poi fondo (-1.5)
-    return h - hole - 1.1 * ramp(3.2 - td) - 0.4 * ramp((1.2 - td) / 0.4);
+    return h - hole - (td < TW ? TD : 0);
 }
 
 export function hasLOS(world, ax, az, ea, bx, bz, eb) {
@@ -114,7 +115,7 @@ export function buildWorld(scene) {
     const p = geo.attributes.position, colors = [], c = new THREE.Color();
     for (let i = 0; i < p.count; i++) {
         const x = p.getX(i), z = p.getZ(i), h = heightAt(x, z);
-        p.setY(i, h);
+        p.setY(i, trenchDist(x, z) < 2.1 ? h - 2 : h);
         c.set(craterAt(x, z) > 0.15 ? 0x4b3d2c : Math.sin(x * 0.13) * Math.sin(z * 0.11) > 0.45 ? 0x6f5d40 : trenchDist(x, z) < 3.8 ? 0x6b5638 : Math.abs(z) < 3 ? 0x8a7a55 : h > 5 ? 0x8b8a68 : 0x63754a);
         c.multiplyScalar(0.92 + Math.abs(Math.sin(x * 12.9 + z * 78.2)) * 0.16);
         colors.push(c.r, c.g, c.b);
@@ -192,35 +193,7 @@ export function buildWorld(scene) {
         ring.position.set(b.x, 0.15, b.z);
         scene.add(ring);
     }
-    const bags = [], planks = [];
-    for (const [ax, az, bx, bz] of TRENCHES) {
-        const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len, ang = Math.atan2(ux, uz);
-        for (let t = 0, n = 0; t <= len; t += 0.75, n++) {
-            const cx = ax + ux * t, cz = az + uz * t, floor = heightAt(cx, cz);
-            planks.push([cx, floor + 0.06, cz, ang, 1.5, 0.08, 0.55]);
-            for (const k of [-1, 1]) {
-                const at = o => [cx - uz * o * k, cz + ux * o * k];
-                const [px, pz] = at(1.8);
-                if (trenchDist(px, pz) > 1.6) {
-                    const [wx, wz] = at(2.5);
-                    if (trenchDist(wx, wz) > 2.1) planks.push([wx, floor + 0.95, wz, ang, 0.1, 1.1, 0.72]);
-                }
-                for (let row = 0; row < 2; row++) {
-                    const [sx, sz] = at(4.0 + row * 0.08);
-                    if (trenchDist(sx, sz) > 3.8 && (row === 0 || n % 2)) bags.push([sx, heightAt(sx, sz) + 0.12 + row * 0.22, sz, ang, 0.5, 0.26, 0.74]);
-                }
-            }
-        }
-    }
-    for (const [items, geo, color, surface] of [[bags, new THREE.DodecahedronGeometry(0.6), 0xa8946a, 'fabric'], [planks, new THREE.BoxGeometry(1, 1, 1), 0x604a30, 'wood']]) {
-        const im = new THREE.InstancedMesh(geo, mat(color, surface), items.length);
-        items.forEach(([x, y, z, a, sx, sy, sz], i) => {
-            o.position.set(x, y, z); o.rotation.set(0, a, 0); o.scale.set(sx, sy, sz); o.updateMatrix();
-            im.setMatrixAt(i, o.matrix);
-        });
-        im.castShadow = im.receiveShadow = true;
-        scene.add(im);
-    }
+    buildTrenches(scene, TRENCHES, heightAt, trenchDist);
     for (let i = 0; i < 320; i++) {
         const x = rnd() * 340 - 170, z = rnd() * 340 - 170;
         if (Math.abs(z) < 5 || trenchDist(x, z) < 4 || Object.values(BASES).some(b => Math.hypot(x - b.x, z - b.z) < 18)) continue;

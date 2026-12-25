@@ -83,7 +83,7 @@ export function createWar(game) {
 
         d.lastSeen = game.time;
         if (d.order?.auto) { d.order = null; d.path = null; }
-        if (!d.spot && !(d.seekAt > t)) { d.seekAt = t + 1.5; d.spot = findCover(s, threat); }
+        if (!d.spot && !(d.seekAt > t)) { d.seekAt = t + 1.5; d.spot = game.bestCover(s, threat); }
         if (d.spot && d2(d.spot, p) > 1) d.danger = { until: game.time + 0.5, to: d.spot };
         else if (d.spot) { d.inCover = true; d.coverPoint = d.spot; d.danger = null; }
         else d.crouching = true; // nessun riparo: si abbassa

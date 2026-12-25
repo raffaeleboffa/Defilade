@@ -10,6 +10,7 @@ import { createControls } from './controls.js';
 import { updateAI } from './ai.js';
 import { updateMovement } from './movement.js';
 import { createTactics } from './tactics.js';
+import { createVehicles } from './vehicles.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
@@ -48,6 +49,7 @@ game.log = (text, kind) => hud.log(text, kind);
 const match = createMatch(game);
 const controls = createControls(game, renderer.domElement);
 const tactics = createTactics(game);
+const vehicles = createVehicles(game);
 game.log('Conquista la base nemica. Trincee e alture offrono copertura.');
 
 let last = performance.now();
@@ -60,10 +62,19 @@ function frame(now) {
     if (match.state.running) {
         tactics(dt);
         for (const s of game.soldiers) if (!s.userData.busy) updateAI(game, s, dt);
+        vehicles(dt);
         updateMovement(game, dt);
     }
-    for (const s of game.soldiers) { animateSoldier(s, dt); s.position.y = heightAt(s.position.x, s.position.z) + (s.userData.carried ? 0.7 : 0); }
+    for (const s of game.soldiers) { animateSoldier(s, dt); s.position.y = heightAt(s.position.x, s.position.z) + (s.userData.carried ? 0.7 : 0) + (s.userData.jump || 0); }
     effects.update(dt);
+    if (Math.random() < dt * 14) {
+        const i = Math.floor(Math.random() * 8), x = Math.sin(i * 7.3) * 90, z = Math.cos(i * 4.1) * 110;
+        fx.puff(new THREE.Vector3(x, heightAt(x, z) + 1, z), 0x3a3833, 2, 3, 1.5);
+    }
+    if (Math.random() < dt * 0.5) {
+        const x = (Math.random() - 0.5) * 220, z = (Math.random() < 0.5 ? -1 : 1) * (100 + Math.random() * 45);
+        fx.puff(new THREE.Vector3(x, heightAt(x, z), z), 0x5b4a34, 30, 1.6, 5);
+    }
     controls.prune();
     hud.update(match);
     hud.draw();

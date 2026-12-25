@@ -11,7 +11,7 @@ export function createSoldier(scene, team, id, x, z, facing) {
     const [cu, cg] = team === 'blue' ? [0x586e45, 0x35402b] : [0x8d6345, 0x4a3022];
     const materials = [];
     const mat = color => { const m = new THREE.MeshStandardMaterial({ color, roughness: 0.85 }); materials.push(m); return m; };
-    const uni = mat(cu), gear = mat(cg), skin = mat(0xc09070), dark = mat(0x1d1e1a);
+    const uni = mat(cu), gear = mat(cg), skin = mat([0xc09070, 0xa87455, 0xd6a988, 0x7a5038][id % 4]), dark = mat(0x1d1e1a);
     const root = new THREE.Group(), body = new THREE.Group();
     root.add(body);
     const group = (p, x, y, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
@@ -40,6 +40,19 @@ export function createSoldier(scene, team, id, x, z, facing) {
     const head = group(upper, 0, 0.8);
     part(head, G.head, skin, 0, 0, 0);
     part(head, G.helmet, gear, 0, 0.03, 0);
+    const bit = (p, m, x, y, z, s) => { part(p, G.box, m, x, y, z, s).castShadow = false; };
+    for (const k of [-1, 1]) {
+        bit(head, dark, k * 0.055, 0.01, 0.142, [0.035, 0.025, 0.02]);
+        bit(head, dark, k * 0.145, -0.04, 0.02, [0.015, 0.17, 0.025]);
+        bit(upper, gear, k * 0.27, 0.6, 0, [0.17, 0.09, 0.22]);
+        bit(upper, gear, k * 0.12, 0.2, 0.25, [0.13, 0.16, 0.09]);
+    }
+    bit(head, skin, 0, -0.035, 0.15, [0.04, 0.06, 0.05]);
+    bit(head, dark, 0, -0.085, 0.135, [0.07, 0.015, 0.02]);
+    bit(upper, skin, 0, 0.66, 0, [0.12, 0.14, 0.12]);
+    bit(upper, dark, 0, 0.03, 0, [0.46, 0.09, 0.34]);
+    bit(upper, gear, 0, 0.62, -0.27, [0.4, 0.14, 0.16]);
+    for (const k of knees) bit(k, dark, 0, -0.02, 0.09, [0.14, 0.14, 0.06]);
     for (const k of [-1, 1]) {
         const sh = group(upper, k * 0.3, 0.55);
         part(sh, G.arm, uni, 0, -0.15, 0);
@@ -51,11 +64,13 @@ export function createSoldier(scene, team, id, x, z, facing) {
     const rifle = group(upper, 0.08, 0.36, 0.42);
     part(rifle, G.box, dark, 0, 0, 0, [0.08, 0.12, 0.85]);
     part(rifle, G.box, dark, 0, -0.12, 0, [0.06, 0.2, 0.1]);
+    part(rifle, G.box, gear, 0, -0.04, -0.52, [0.07, 0.17, 0.24]);
+    part(rifle, G.box, dark, 0, 0.11, 0.02, [0.05, 0.07, 0.22]);
     const blood = part(root, G.blood, new THREE.MeshBasicMaterial({ color: 0x4a0d0a, transparent: true, opacity: 0.75 }), 0, 0.05, 0);
     blood.rotation.x = -Math.PI / 2;
     blood.visible = false;
 
-    root.scale.setScalar(1.25);
+    root.scale.setScalar(1.17 + (id % 7) * 0.025);
     root.position.set(x, 0, z);
     root.rotation.y = facing;
     root.userData = { kind: 'soldier', id, team, health: SOLDIER.maxHealth, dead: false, downed: false, downTimer: 0,
@@ -74,7 +89,7 @@ export function animateSoldier(s, dt) {
     const lying = d.downed || d.dead, moving = (d.moving || d.follow?.userData.moving) && !lying;
     const ease = (k, to, speed) => a[k] += (to - a[k]) * Math.min(1, dt * speed);
     ease('prone', !lying && !moving && d.suppressed > 0 && (d.inCover ? d.id % 2 : d.id % 3 === 0) ? 1 : 0, 5);
-    ease('crouch', !lying && !moving && (d.inCover || d.enemy) ? 1 - a.prone : 0, 7);
+    ease('crouch', !lying && !moving && (d.inCover ? d.fireCd > 0.35 : d.enemy) ? 1 - a.prone : 0, 7);
     a.fall = lying ? Math.min(1, a.fall + dt * (0.5 + a.fall * 4)) : Math.max(0, a.fall - dt * 2);
     a.clock += dt * (moving ? 8 : 2);
     d.throwT = Math.max(0, d.throwT - dt);
@@ -90,9 +105,19 @@ export function animateSoldier(s, dt) {
     }
     if (d.throwT > 0) { r.arms[1].rotation.x = -3.6 + (0.6 - d.throwT) * 5; r.elbows[1].rotation.x = -0.4; }
     r.upper.position.y = hip + Math.sin(a.clock) * 0.008;
-    r.upper.rotation.x = c * 0.2 + (moving ? 0.18 : 0);
+    const h = d.hitFlash * d.hitFlash;
+    r.upper.rotation.x = c * 0.2 + (moving ? 0.18 : 0) - h * 0.7;
+    r.upper.rotation.z = h * (d.id % 2 ? 0.45 : -0.45);
     r.head.rotation.set(-p * 1.2, 0, lying ? f * (d.id % 2 ? 0.6 : -0.6) : 0);
     r.rifle.rotation.x = -p * Math.PI / 2;
+    if (!lying) {
+        if (!moving && !d.enemy) r.head.rotation.y = Math.sin(a.clock * 0.35 + d.id) * 0.9;
+        if (d.suppressed > 0) { r.head.rotation.x += 0.35; r.upper.rotation.x += 0.2; }
+        if (d.fireCd > 1.4) { r.elbows[0].rotation.x = -1.9 + Math.sin(a.clock * 5) * 0.4; r.head.rotation.x += 0.35; }
+        if (d.healing) { r.arms[0].rotation.x = r.arms[1].rotation.x = -0.35; r.upper.rotation.x += 0.45; r.head.rotation.x += 0.3; }
+        const j = Math.min(1, d.jump || 0);
+        for (let i = 0; i < 2; i++) { r.legs[i].rotation.x -= j * (i ? 0.5 : 1.1); r.knees[i].rotation.x += j * 1.3; }
+    }
     r.rifle.position.set(0.08 + f * 0.6, 0.36 + p * 0.55, 0.42 - p * 0.3 - d.recoil * 0.12);
     // caduta: avanti o indietro secondo il soldato
     const dir = d.dead && d.id % 2 ? 1 : -1;

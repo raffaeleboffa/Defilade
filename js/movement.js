@@ -1,78 +1,64 @@
 import { SOLDIER } from './config.js';
 
-const COLLIDE = SOLDIER.radius * 2;
-const SEP_RANGE = 1.1;
-
 export function updateMovement(game, dt) {
-    const units = game.soldiers.filter(s => !s.userData.dead && !s.userData.downed);
-    for (const s of units) s.userData.moving = false;
-
+    const units = game.soldiers.filter(s => !s.userData.dead && !s.userData.downed );
+    for (const s of game.soldiers) s.userData.moving = false;
+    const nav = game.nav;
     for (const s of units) {
         const d = s.userData;
-        if (!d.path) { d.stuckTimer = 0; continue; }
-
-        while (d.path.length && Math.hypot(d.path[0].x - s.position.x, d.path[0].z - s.position.z) < 0.3) d.path.shift();
-        if (!d.path.length) { d.path = null; d.arrived = true; continue; }
-
-        const wp = d.path[0];
-        let dx = wp.x - s.position.x, dz = wp.z - s.position.z;
-        const len = Math.hypot(dx, dz) || 1;
-        dx /= len; dz /= len;
-
+        d.moving = false;
+        // liberazione se finito dentro un ostacolo
+        if (!nav.walkAt(s.position.x, s.position.z)) {
+            const p = nav.nearestWalkable(s.position.x, s.position.z);
+            if (p) s.position.lerp(p, Math.min(1, dt * 6));
+            continue;
+        }
         let sx = 0, sz = 0;
         for (const o of units) {
             if (o === s) continue;
-            const ox = s.position.x - o.position.x, oz = s.position.z - o.position.z;
-            const dist = Math.hypot(ox, oz);
-            if (dist > 0.001 && dist < SEP_RANGE) {
-                const w = (SEP_RANGE - dist) / SEP_RANGE;
-                sx += (ox / dist) * w;
-                sz += (oz / dist) * w;
+            const x = s.position.x - o.position.x, z = s.position.z - o.position.z, l = Math.hypot(x, z);
+            if (l > 0.001 && l < 0.9) { const w = (0.9 - l) / l; sx += x * w; sz += z * w; }
+        }
+        for (const v of game.vehicles || []) {
+            const x = s.position.x - v.position.x, z = s.position.z - v.position.z, l = Math.hypot(x, z);
+            if (l > 0.001 && l < 3.2) { sx += x / l * 3; sz += z / l * 3; }
+        }
+        let vx = 0, vz = 0;
+        if (d.path) {
+            while (d.path.length && Math.hypot(d.path[0].x - s.position.x, d.path[0].z - s.position.z) < (d.path.length > 1 ? 0.45 : 0.9)) d.path.shift();
+            if (!d.path.length) { d.path = null; d.arrived = true; d.stuckCount = 0; }
+            else {
+                const x = d.path[0].x - s.position.x, z = d.path[0].z - s.position.z, l = Math.hypot(x, z);
+                const speed = d.speed * (d.suppressed > 0 ? 0.75 : 1) * (d.health < 50 ? 0.75 : 1) * (d.sprint ? 1.5 : 1)
+                    * (game.world.blocked[Math.floor(s.position.x + 150) * 300 + Math.floor(s.position.z + 150)] === 2 ? 0.85 : 1);
+                vx = x / l * speed; vz = z / l * speed;
             }
         }
-
-        const speed = d.speed * (d.suppressed > 0 ? 0.7 : 1);
-        let vx = dx * speed + sx * 1.4, vz = dz * speed + sz * 1.4;
-        const vl = Math.hypot(vx, vz);
-        if (vl > speed) { vx = (vx / vl) * speed; vz = (vz / vl) * speed; }
-
-        const ox = s.position.x, oz = s.position.z;
-        const nx = ox + vx * dt, nz = oz + vz * dt;
-        if (game.nav.walkAt(nx, nz)) { s.position.x = nx; s.position.z = nz; }
-        else if (game.nav.walkAt(nx, oz)) s.position.x = nx;
-        else if (game.nav.walkAt(ox, nz)) s.position.z = nz;
-
-        const moved = Math.hypot(s.position.x - ox, s.position.z - oz);
-        d.moving = moved > 0.0005;
-        if (d.moving) s.rotation.y = Math.atan2(vx, vz);
-
-        if (moved < speed * dt * 0.25) d.stuckTimer += dt; else d.stuckTimer = 0;
-        if (d.stuckTimer > 1.2) {
+        const walking = vx || vz;
+        vx += sx * (walking ? 1.2 : 0.7); vz += sz * (walking ? 1.2 : 0.7);
+        const blend = Math.min(1, dt * 9);
+        vx = d.vx = (d.vx || 0) + (vx - (d.vx || 0)) * blend;
+        vz = d.vz = (d.vz || 0) + (vz - (d.vz || 0)) * blend;
+        const x = s.position.x, z = s.position.z, nx = x + vx * dt, nz = z + vz * dt;
+        if (nav.walkAt(nx, nz)) s.position.set(nx, 0, nz);
+        else if (nav.walkAt(nx, z)) s.position.x = nx;
+        else if (nav.walkAt(x, nz)) s.position.z = nz;
+        const moved = Math.hypot(s.position.x - x, s.position.z - z);
+        d.moving = !!walking && moved > 0.001;
+        const low = game.world.blocked[Math.floor(s.position.x + 150) * 300 + Math.floor(s.position.z + 150)] === 2;
+        d.jumpT = low ? 0.3 : Math.max(0, (d.jumpT || 0) - dt);
+        d.jump = (d.jump || 0) + ((d.jumpT > 0 ? 0.6 : 0) - (d.jump || 0)) * Math.min(1, dt * 9);
+        if (d.moving) {
+            const turn = Math.atan2(s.position.x - x, s.position.z - z) - s.rotation.y;
+            s.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 10);
+        }
+        d.stuckTimer = walking && moved < d.speed * dt * 0.2 ? d.stuckTimer + dt : 0;
+        if (d.stuckTimer > 0.8) {
             d.stuckTimer = 0;
-            d.path = null;
-            d.repathCd = 0;
-            d.stuckCount = (d.stuckCount || 0) + 1;
-            if (d.stuckCount >= 3) { d.stuckCount = 0; d.arrived = true; }
-        }
-    }
-
-    for (let i = 0; i < units.length; i++) {
-        for (let j = i + 1; j < units.length; j++) {
-            const a = units[i], b = units[j];
-            const dx = b.position.x - a.position.x, dz = b.position.z - a.position.z;
-            const dist = Math.hypot(dx, dz);
-            if (dist >= COLLIDE || dist < 1e-4) continue;
-            const push = COLLIDE - dist;
-            const nx = dx / dist, nz = dz / dist;
-            const am = a.userData.moving, bm = b.userData.moving;
-            const pa = am && !bm ? push : am && bm ? push / 2 : bm ? 0 : push / 2;
-            const pb = bm && !am ? push : am && bm ? push / 2 : am ? 0 : push / 2;
-            if (pa > 0 && game.nav.walkAt(a.position.x - nx * pa, a.position.z - nz * pa)) {
-                a.position.x -= nx * pa; a.position.z -= nz * pa;
-            }
-            if (pb > 0 && game.nav.walkAt(b.position.x + nx * pb, b.position.z + nz * pb)) {
-                b.position.x += nx * pb; b.position.z += nz * pb;
-            }
+            const side = d.id % 2 ? 1 : -1;
+            const p = nav.nearestWalkable(x + Math.cos(s.rotation.y) * side * 2, z - Math.sin(s.rotation.y) * side * 2);
+            if (p && d.path) d.path.unshift(p);
+            if (++d.stuckCount > 4) { d.stuckCount = 0; d.path = null; d.arrived = true; }
         }
     }
 }

@@ -5,7 +5,7 @@ import { fireAt, revive, kill } from './combat.js';
 import { reserveCover, releaseCover } from './soldier.js';
 
 const alive = s => !s.userData.dead && !s.userData.downed;
-const eyeOf = s => (s.userData.inCover ? SOLDIER.eyeCover : SOLDIER.eyeStand);
+const eyeOf = s => (s.userData.inCover && s.userData.fireCd > 0.35 ? SOLDIER.eyeCover : SOLDIER.eyeStand);
 
 export function canSee(game, a, b) {
     return hasLOS(game.world, a.position.x, a.position.z, eyeOf(a), b.position.x, b.position.z, eyeOf(b));
@@ -20,6 +20,8 @@ function shoot(game, s, t) {
     s.rotation.y = Math.atan2(t.position.x - s.position.x, t.position.z - s.position.z);
     if (d.fireCd > 0) return;
     d.fireCd = SOLDIER.fireCooldown * (0.85 + Math.random() * 0.3);
+    d.ammo = (d.ammo ?? 8) - 1;
+    if (d.ammo <= 0) { d.ammo = 8; d.fireCd = 3; } // ricarica al riparo
     fireAt(game, s, t);
 }
 
@@ -65,7 +67,7 @@ function findCover(game, s, threat) {
     for (let dx = -R; dx <= R; dx++) {
         for (let dz = -R; dz <= R; dz++) {
             const cx = sx + dx, cz = sz + dz;
-            if (!game.nav.walkCell(cx, cz)) continue;
+            if (!game.nav.walkCell(cx, cz) || game.world.blocked[cx * MAP_SIZE + cz]) continue;
             const owner = game.reserved.get(cx * MAP_SIZE + cz);
             if (owner && owner !== s) continue;
             const px = cellCenter(cx), pz = cellCenter(cz);
@@ -73,7 +75,7 @@ function findCover(game, s, threat) {
             if (dThreat < 4) continue;
             if (hasLOS(game.world, tp.x, tp.z, SOLDIER.eyeStand, px, pz, SOLDIER.eyeCover)) continue;
             const dMe = Math.hypot(px - s.position.x, pz - s.position.z);
-            const score = -dMe + Math.min(dThreat, 15) * 0.2;
+            const score = -dMe + Math.min(dThreat, 15) * 0.2 + (hasLOS(game.world, tp.x, tp.z, SOLDIER.eyeStand, px, pz, SOLDIER.eyeStand) ? 6 : 0);
             if (score > bestScore) { bestScore = score; best = new THREE.Vector3(px, 0, pz); }
         }
     }
@@ -97,12 +99,12 @@ function releaseRescue(s) {
 function handleRescue(game, s, dt) {
     const d = s.userData;
     let t = d.rescueTarget;
-    if (t && (t.userData.dead || !t.userData.downed)) { releaseRescue(s); t = null; }
+    if (t && (t.userData.dead || !t.userData.downed || t.userData.ward)) { releaseRescue(s); t = null; }
     if (!t) {
         let best = null, bestDist = 30;
         for (const o of game.soldiers) {
             const od = o.userData;
-            if (od.team !== d.team || !od.downed || od.dead || (od.rescuer && od.rescuer !== s)) continue;
+            if (od.team !== d.team || !od.downed || od.dead || od.ward || (od.rescuer && od.rescuer !== s)) continue;
             const dist = s.position.distanceTo(o.position);
             if (dist < bestDist) { best = o; bestDist = dist; }
         }
@@ -138,12 +140,31 @@ export function updateAI(game, s, dt) {
     d.suppressed = Math.max(0, d.suppressed - dt);
     d.repathCd -= dt;
     d.scanTimer -= dt;
-    if (d.scanTimer <= 0) { d.scanTimer = 0.3; d.enemy = scanEnemy(game, s); }
+    if (d.scanTimer <= 0) { d.scanTimer = 0.3; d.enemy = scanEnemy(game, s);
+        if (d.enemy) for (const o of game.soldiers)
+            if (o.userData.team === d.team && o.position.distanceTo(s.position) < 18)
+                o.userData.alert = { p: d.enemy.position.clone(), t: game.time };
+    }
     if (d.enemy && !alive(d.enemy)) d.enemy = null;
     if (d.enemy) d.lastSeen = game.time;
     const arrived = d.arrived;
     d.arrived = false;
     const enemy = d.enemy;
+    d.sprint = d.healing = false;
+    if (d.danger && game.time < d.danger.until) { d.sprint = true; moveTo(game, s, d.danger.to); return; }
+    const free = !d.order || d.order.auto;
+    if (free && enemy && d.health < 35) {
+        const back = s.position.clone();
+        back.x += d.team === 'blue' ? -14 : 14;
+        d.order = null; d.sprint = true; leaveCover(game, s);
+        moveTo(game, s, back);
+        return;
+    }
+    if (free && !enemy && d.health < 65 && game.time - d.lastSeen > 5) {
+        d.order = null; d.healing = true; stop(s);
+        d.health += dt * 6;
+        return;
+    }
 
     if (d.order) {
         const o = d.order;
@@ -182,8 +203,9 @@ export function updateAI(game, s, dt) {
     if (enemy) {
         if (d.rescueTarget) releaseRescue(s);
         const dist = s.position.distanceTo(enemy.position);
-        const danger = d.suppressed > 0 || d.health < 60 || dist < 7;
-        if (!d.inCover && !d.coverPoint && danger) {
+        const danger = dist < 26;
+        if (!d.inCover && !d.coverPoint && danger && !(d.coverWait > game.time)) {
+            d.coverWait = game.time + 1.5;
             const cp = findCover(game, s, enemy);
             if (cp) { d.coverPoint = cp; reserveCover(game, s, cp); }
         }
@@ -199,7 +221,17 @@ export function updateAI(game, s, dt) {
         }
         if (d.inCover) {
             stop(s);
-            if (canShoot(game, s, enemy)) shoot(game, s, enemy);
+            if (canShoot(game, s, enemy)) { d.sawAt = game.time; shoot(game, s, enemy); }
+            else if (d.fireCd <= 0 && game.time - (d.sawAt ?? 0) > 4) leaveCover(game, s);
+            return;
+        }
+        // aggiramento del nemico riparato
+        if (enemy.userData.inCover && d.id % 3 === 0 && d.health > 60 && dist > 9) {
+            const k = (d.id % 2 ? 9 : -9) / dist;
+            const side = enemy.position.clone();
+            side.x += (enemy.position.z - s.position.z) * k;
+            side.z -= (enemy.position.x - s.position.x) * k;
+            moveTo(game, s, side);
             return;
         }
         if (canShoot(game, s, enemy)) { stop(s); shoot(game, s, enemy); return; }
@@ -212,6 +244,7 @@ export function updateAI(game, s, dt) {
         leaveCover(game, s);
     }
     if (handleRescue(game, s, dt)) return;
+    if (d.alert && game.time - d.alert.t < 8 && s.position.distanceTo(d.alert.p) > 14) { moveTo(game, s, d.alert.p); return; }
 
     if (auto) {
         const base = BASES[d.team === 'blue' ? 'red' : 'blue'];

@@ -44,16 +44,17 @@ function createHeap() {
 
 export function createNavigation(world) {
     const blocked = world.blocked;
-    const walkCell = (cx, cz) => inMap(cx, cz) && blocked[cx * N + cz] === 0;
+    const walkCell = (cx, cz) => inMap(cx, cz) && blocked[cx * N + cz] !== 1;
+    const freeCell = (cx, cz) => inMap(cx, cz) && !blocked[cx * N + cz];
     const walkAt = (x, z) => walkCell(cellOf(x), cellOf(z));
 
     function nearestCell(cx, cz, maxR) {
-        if (walkCell(cx, cz)) return { x: cx, z: cz };
+        if (freeCell(cx, cz)) return { x: cx, z: cz };
         for (let r = 1; r <= maxR; r++)
             for (let dx = -r; dx <= r; dx++)
                 for (let dz = -r; dz <= r; dz++) {
                     if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
-                    if (walkCell(cx + dx, cz + dz)) return { x: cx + dx, z: cz + dz };
+                    if (freeCell(cx + dx, cz + dz)) return { x: cx + dx, z: cz + dz };
                 }
         return null;
     }
@@ -68,7 +69,9 @@ export function createNavigation(world) {
         const steps = Math.max(1, Math.ceil(dist / 0.25));
         for (let i = 0; i <= steps; i++) {
             const t = i / steps;
-            if (!walkAt(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)) return false;
+            const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t;
+            const ox = -(b.z - a.z) / (dist || 1) * 0.7, oz = (b.x - a.x) / (dist || 1) * 0.7;
+            if (blocked[cellOf(x) * N + cellOf(z)] === 2 || !walkAt(x, z) || !walkAt(x + ox, z + oz) || !walkAt(x - ox, z - oz)) return false;
         }
         return true;
     }
@@ -92,6 +95,8 @@ export function createNavigation(world) {
         return out;
     }
 
+    const gScore = new Float32Array(N * N), parent = new Int32Array(N * N), closed = new Uint8Array(N * N);
+
     function findPath(from, to) {
         const s = nearestCell(cellOf(from.x), cellOf(from.z), 4);
         const g = nearestCell(cellOf(to.x), cellOf(to.z), 6);
@@ -99,9 +104,7 @@ export function createNavigation(world) {
         const startI = s.x * N + s.z, goalI = g.x * N + g.z;
         if (startI === goalI) return [new THREE.Vector3(cellCenter(g.x), 0, cellCenter(g.z))];
 
-        const gScore = new Float32Array(N * N).fill(Infinity);
-        const parent = new Int32Array(N * N).fill(-1);
-        const closed = new Uint8Array(N * N);
+        gScore.fill(Infinity); parent.fill(-1); closed.fill(0);
         const heap = createHeap();
         gScore[startI] = 0;
         heap.push({ i: startI, f: octile(s.x, s.z, g.x, g.z) });
@@ -118,7 +121,7 @@ export function createNavigation(world) {
                 if (dx && dz && (!walkCell(cx + dx, cz) || !walkCell(cx, cz + dz))) continue;
                 const ni = nx * N + nz;
                 if (closed[ni]) continue;
-                const ng = gScore[i] + cost;
+                const ng = gScore[i] + cost + (blocked[ni] === 2 ? 1.5 : 0) + ([ni - 1, ni + 1, ni - N, ni + N].some(k => blocked[k] === 1) ? 1 : 0);
                 if (ng < gScore[ni]) {
                     gScore[ni] = ng;
                     parent[ni] = i;

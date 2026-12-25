@@ -19,11 +19,11 @@ export function createTactics(game) {
         game.soldiers.push(s);
         return s;
     }
-    for (let i = 0; i < 12; i++) spawn('blue', BASES.blue.x + 3 + (i % 3) * 2, (i - 6) * 1.6);
+    for (let i = 0; i < 24; i++) spawn('blue', BASES.blue.x + 3 + (i % 3) * 2, (i - 12) * 1.1);
     // presidi nemici nelle trincee e alla base
-    for (const [x, z] of [[-16, -30], [-16, 30], [31, -24], [31, 24], [66, -15], [66, 15], [78, 0], [90, 0]])
-        for (let i = 0; i < 5; i++) {
-            const p = game.nav.nearestWalkable(x, z + (i - 2) * 2.5);
+    for (const [x, z] of [[-16, -30], [-16, 30], [31, -24], [31, 24], [66, -15], [66, 15], [78, 0], [90, 0], [102, -30], [102, 30], [126, 0]])
+        for (let i = 0; i < 7; i++) {
+            const p = game.nav.nearestWalkable(x, z + (i - 3) * 2);
             spawn('red', p.x, p.z).userData.home = p;
         }
 
@@ -40,22 +40,22 @@ export function createTactics(game) {
             const d = s.userData;
             if (!alive(s) || d.manual || d.busy) continue;
             const hurtNear = game.soldiers.some(o => o !== s && o.userData.team === d.team && o.userData.downed
-                && !o.userData.dead && o.position.distanceTo(s.position) < 20);
+                && !o.userData.dead && !o.userData.ward && o.position.distanceTo(s.position) < 20);
             if (d.enemy || hurtNear) { if (d.order?.auto) { d.order = null; d.path = null; } continue; }
             if (d.order) continue;
             const lane = (d.id % 6 - 2.5) * 3;
             if (d.team === 'red') {
                 if (d.home) go(s, d.home.x, d.home.z);
                 else go(s, BASES.blue.x, lane / 3);
-            } else if (TACTICS[tactic] === 'difesa') go(s, -62, lane * 3);
-            else if (TACTICS[tactic] === 'aggiramento' && s.position.x < 55) {
-                go(s, Math.min(60, s.position.x + 25), (d.id % 2 ? 65 : -65) + lane);
-            } else go(s, BASES.red.x, s.position.x < 60 ? lane * 2 : lane / 3);
+            } else if (TACTICS[tactic] === 'difesa') go(s, -90, lane * 3);
+            else if (TACTICS[tactic] === 'aggiramento' && s.position.x < 90) {
+                go(s, Math.min(95, s.position.x + 25), (d.id % 2 ? 90 : -90) + lane);
+            } else go(s, BASES.red.x, s.position.x < 95 ? lane * 2 : lane / 3);
         }
     }
 
     const preview = createPreview(game);
-    let kind = null, turned = false;
+    let kind = null, turned = true;
     const valid = p => !!p && supplies >= COST[kind] && game.soldiers.some(s => alive(s) && s.userData.team === 'blue' && Math.hypot(s.position.x - p.x, s.position.z - p.z) < 18);
     const build = k => { kind = k; };
     function add(k, x, z) {
@@ -107,23 +107,27 @@ export function createTactics(game) {
     addEventListener('keydown', e => {
         const k = e.key.toLowerCase();
         if (e.repeat) return;
-        if (k === 'x') for (const s of game.selection) s.userData.manual = true;
+        if (k === 'x') for (const s of game.selection) Object.assign(s.userData, { manual: true, freeAt: Infinity });
         actions[k]?.[1]();
     });
 
     return function update(dt) {
-        for (const s of game.soldiers) if (s.userData.order && !s.userData.order.auto) s.userData.manual = true;
+        for (const s of game.soldiers) {
+            const d = s.userData;
+            if (d.order && !d.order.auto) { d.manual = true; d.freeAt = game.time + 15; }
+            else if (d.manual && !d.order && game.time > d.freeAt) d.manual = false;
+        }
         supplies += dt * 3;
         if ((think -= dt) <= 0) { think = 1; command(); }
         if ((wave -= dt) <= 0) {
             wave = 120;
-            for (let i = 0; i < 7; i++) spawn('red', BASES.red.x - 4, (i - 3) * 2);
+            for (let i = 0; i < 12; i++) spawn('red', BASES.red.x - 4, (i - 6) * 1.6);
             game.log('Contrattacco nemico in arrivo!', 'bad');
         }
         for (const c of camps) if ((c.t -= dt) <= 0) {
             c.t = 30;
             const p = game.nav.nearestWalkable(c.x + 3, c.z);
-            if (p && game.soldiers.filter(s => alive(s) && s.userData.team === 'blue').length < 24) spawn('blue', p.x, p.z);
+            if (p && game.soldiers.filter(s => alive(s) && s.userData.team === 'blue').length < 40) spawn('blue', p.x, p.z);
         }
         for (const s of game.soldiers) {
             const d = s.userData;
@@ -132,14 +136,26 @@ export function createTactics(game) {
                 d.health = Math.min(100, d.health + dt * 6);
             d.bombCd = (d.bombCd ?? 8) - dt;
             const e = d.enemy;
-            if (d.bombCd <= 0 && e && alive(e) && s.position.distanceTo(e.position) < 14) {
-                d.bombCd = 18;
+            if (d.bombCd <= 0 && (d.nades ?? 2) > 0 && e && alive(e) && !d.moving && game.time > (game.nadeAt?.[d.team] ?? 0)
+                && s.position.distanceTo(e.position) > 7 && s.position.distanceTo(e.position) < 17
+                && (e.userData.inCover || game.soldiers.filter(o => alive(o) && o.userData.team === e.userData.team && o.position.distanceTo(e.position) < 4).length >= 3)
+                && !game.soldiers.some(o => o.userData.team === d.team && !o.userData.dead && o.position.distanceTo(e.position) < 6)) {
+                d.bombCd = 30;
+                d.nades = (d.nades ?? 2) - 1;
+                (game.nadeAt ??= {})[d.team] = game.time + 8;
                 const m = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshBasicMaterial({ color: 0x151510 }));
-                const ring = new THREE.Mesh(new THREE.RingGeometry(3.2, 3.5, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff4422 }));
+                const ring = new THREE.Object3D();
                 const p = e.position.clone().setY(0);
                 ring.position.set(p.x, heightAt(p.x, p.z) + 0.3, p.z);
                 game.scene.add(m, ring);
                 d.throwT = 0.6;
+                if (d.team === 'red') game.log('Granata! Via di lì!', 'warn');
+                for (const o of game.soldiers) {
+                    const away = o.position.clone().sub(p).setY(0);
+                    if (away.length() > 6 || o === s) continue;
+                    o.userData.danger = { until: game.time + 1.6, to: o.position.clone().add(away.setLength(7)) };
+                    o.userData.repathCd = 0;
+                }
                 bombs.push({ p, o: s.position.clone().setY(0), t: 1.4, from: s, m, ring });
             }
         }
@@ -157,7 +173,8 @@ export function createTactics(game) {
             flashes.push(flash);
             game.effects.puff(b.p.clone().setY(heightAt(b.p.x, b.p.z)), 0x756a55, 24, 1.2, 3);
             for (const s of game.soldiers)
-                if (s.userData.team !== b.from.userData.team && s.position.distanceTo(b.p) < 3.5) damage(game, s, 45, b.from);
+                if (s.userData.team !== b.from.userData.team && s.position.distanceTo(b.p) < 4.5) damage(game, s, 150 * (1 - s.position.distanceTo(b.p) / 5), b.from);
+            game.blast?.(b.p, b.from.userData.team);
             bombs.splice(i, 1);
         }
         for (let i = flashes.length - 1; i >= 0; i--) {

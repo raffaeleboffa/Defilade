@@ -3,7 +3,7 @@ import { heightAt } from './world.js';
 
 export function createCamera(aspect) {
     const camera = new THREE.PerspectiveCamera(45, aspect, 0.5, 600);
-    const target = new THREE.Vector3(-80, 0, 0);
+    const target = new THREE.Vector3(-118, 0, 0);
     let zoom = 28, yaw = -Math.PI / 2, pitch = 0.9;
     const { clamp } = THREE.MathUtils;
     function apply() {
@@ -14,8 +14,8 @@ export function createCamera(aspect) {
     }
     function pan(x, z) {
         const k = zoom / 38;
-        target.x = clamp(target.x + (Math.cos(yaw) * x - Math.sin(yaw) * z) * k, -108, 108);
-        target.z = clamp(target.z - (Math.sin(yaw) * x + Math.cos(yaw) * z) * k, -108, 108);
+        target.x = clamp(target.x + (Math.cos(yaw) * x - Math.sin(yaw) * z) * k, -145, 145);
+        target.z = clamp(target.z - (Math.sin(yaw) * x + Math.cos(yaw) * z) * k, -145, 145);
         apply();
     }
     function orbit(dx, dy) { yaw -= dx * 0.006; pitch = clamp(pitch + dy * 0.004, 0.55, 1.35); apply(); }

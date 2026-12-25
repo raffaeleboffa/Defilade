@@ -32,7 +32,7 @@ export function fireAt(game, shooter, target) {
         if (od.team !== td.team || od.dead || od.downed || o === target) continue;
         if (Math.hypot(o.position.x - to.x, o.position.z - to.z) < 2.2) od.suppressed = Math.max(od.suppressed, 1.2);
     }
-    if (hit) damage(game, target, 16 + Math.random() * 12, shooter);
+    if (hit) damage(game, target, Math.random() < 0.12 ? 200 : 45 + Math.random() * 35, shooter);
     return hit;
 }
 

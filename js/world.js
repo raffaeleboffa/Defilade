@@ -6,7 +6,7 @@ export const cellCenter = i => i - HALF + 0.5;
 export const inMap = (x, z) => x >= 0 && z >= 0 && x < MAP_SIZE && z < MAP_SIZE;
 
 const HILLS = [[-50,-55,9,22],[-35,45,6,18],[0,0,5,20],[10,-70,10,25],[40,50,8,22],[60,-30,6,16],[-5,75,7,20]];
-const TRENCHES = [[-62,-28,-62,28],[-20,-45,-12,-15],[-12,15,-20,45],[28,-40,34,-8],[34,8,28,40],[66,-30,66,30],[78,-18,78,18],[-100,-40,-95,30],[105,-45,100,35],[-45,60,-38,110],[45,-110,52,-60]];
+const TRENCHES = [[-62,-55,-62,55],[-24,-75,-12,-12],[-12,12,-24,75],[26,-70,36,-8],[36,8,26,70],[66,-60,66,60],[82,-35,82,35],[-102,-70,-94,55],[108,-75,98,60],[-48,55,-36,140],[42,-140,56,-55]];
 
 const CRATERS = Array.from({ length: 80 }, (_, i) =>
     [Math.sin(i * 91.7) * 108, Math.sin(i * 47.3 + 1) * 135, 2 + (i % 5) * 0.8]);
@@ -34,7 +34,7 @@ export function heightAt(x, z) {
     let h = Math.sin(x * 0.07) * Math.cos(z * 0.09) * 0.8;
     for (const [hx, hz, top, r] of HILLS) h += top * Math.exp(-((x - hx) ** 2 + (z - hz) ** 2) / (r * r));
     for (const b of Object.values(BASES)) h *= Math.max(0, Math.min(1, (Math.hypot(x - b.x, z - b.z) - 12) / 14));
-    return h - hole - 1.15 * Math.max(0, Math.min(1, (2.4 - trenchDist(x, z)) * 1.4));
+    return h - hole - 1.15 * Math.max(0, Math.min(1, (3.8 - trenchDist(x, z)) / 2.4));
 }
 
 export function hasLOS(world, ax, az, ea, bx, bz, eb) {
@@ -100,7 +100,7 @@ export function buildWorld(scene) {
     for (let i = 0; i < p.count; i++) {
         const x = p.getX(i), z = p.getZ(i), h = heightAt(x, z);
         p.setY(i, h);
-        c.set(craterAt(x, z) > 0.15 ? 0x4b3d2c : Math.sin(x * 0.13) * Math.sin(z * 0.11) > 0.45 ? 0x6f5d40 : trenchDist(x, z) < 2.4 ? 0x6b5638 : Math.abs(z) < 3 ? 0x8a7a55 : h > 5 ? 0x8b8a68 : 0x63754a);
+        c.set(craterAt(x, z) > 0.15 ? 0x4b3d2c : Math.sin(x * 0.13) * Math.sin(z * 0.11) > 0.45 ? 0x6f5d40 : trenchDist(x, z) < 3.8 ? 0x6b5638 : Math.abs(z) < 3 ? 0x8a7a55 : h > 5 ? 0x8b8a68 : 0x63754a);
         c.multiplyScalar(0.92 + Math.abs(Math.sin(x * 12.9 + z * 78.2)) * 0.16);
         colors.push(c.r, c.g, c.b);
     }
@@ -186,12 +186,12 @@ export function buildWorld(scene) {
                 const at = o => [cx - uz * o * k, cz + ux * o * k];
                 const [px, pz] = at(1.8);
                 if (trenchDist(px, pz) > 1.6) {
-                    planks.push([px, floor + 0.5, pz, ang, 0.1, 1, 0.68]);
-                    if (n % 3 === 0) planks.push([px, floor + 0.65, pz, ang, 0.18, 1.3, 0.14]);
+                    /* parete spiovente */
+                    /* senza pali */
                 }
                 for (let row = 0; row < 2; row++) {
-                    const [sx, sz] = at(2.5 + row * 0.08);
-                    if (trenchDist(sx, sz) > 2.3 && (row === 0 || n % 2)) bags.push([sx, heightAt(sx, sz) + 0.12 + row * 0.22, sz, ang, 0.5, 0.26, 0.74]);
+                    const [sx, sz] = at(4.0 + row * 0.08);
+                    if (trenchDist(sx, sz) > 3.8 && (row === 0 || n % 2)) bags.push([sx, heightAt(sx, sz) + 0.12 + row * 0.22, sz, ang, 0.5, 0.26, 0.74]);
                 }
             }
         }

@@ -20,10 +20,10 @@ export function createTactics(game) {
         game.soldiers.push(s);
         return s;
     }
-    for (let i = 0; i < 36; i++) spawn('blue', BASES.blue.x + 3 + (i % 4) * 2, (i - 18) * 0.9);
+    for (let i = 0; i < 52; i++) spawn('blue', BASES.blue.x + 3 + (i % 4) * 2, (i - 26) * 0.9);
     // presidi nemici nelle trincee e alla base
-    for (const [x, z] of [[-16, -30], [-16, 30], [31, -24], [31, 24], [66, -15], [66, 15], [78, 0], [90, 0], [102, -30], [102, 30], [126, 0], [20, -165], [20, 165]])
-        for (let i = 0; i < 8; i++) {
+    for (const [x, z] of [[-16, -30], [-16, 30], [31, -24], [31, 24], [66, -15], [66, 15], [78, 0], [90, 0], [102, -30], [102, 30], [126, 0], [165, 0], [20, -165], [20, 165]])
+        for (let i = 0; i < 11; i++) {
             const p = game.nav.nearestWalkable(x, z + (i - 3) * 2);
             spawn('red', p.x, p.z).userData.home = p;
         }
@@ -62,7 +62,7 @@ export function createTactics(game) {
             fortify(s);
             return;
         }
-        go(s, BASES.red.x, s.position.x < 95 ? lane * 2 : lane / 3);
+        go(s, BASES.red.x, s.position.x < 130 ? lane * 2 : lane / 3);
     }
     function command() {
         for (const s of game.soldiers) {
@@ -92,7 +92,7 @@ export function createTactics(game) {
             }
             else if (TACTICS[tactic] === 'aggiramento' && s.position.x < 90) {
                 go(s, Math.min(95, s.position.x + 25), (d.id % 2 ? 90 : -90) + lane);
-            } else go(s, BASES.red.x, s.position.x < 95 ? lane * 2 : lane / 3);
+            } else go(s, BASES.red.x, s.position.x < 130 ? lane * 2 : lane / 3);
         }
     }
 
@@ -203,13 +203,13 @@ export function createTactics(game) {
         if ((think -= dt) <= 0) { think = 1; command(); }
         if ((wave -= dt) <= 0) {
             wave = 120;
-            for (let i = 0; i < 12; i++) spawn('red', BASES.red.x - 4, (i - 6) * 1.6);
+            for (let i = 0; i < 16; i++) spawn('red', BASES.red.x - 4, (i - 6) * 1.6);
             game.log('Contrattacco nemico in arrivo!', 'bad');
         }
         for (const c of camps) if ((c.t -= dt) <= 0) {
             c.t = 30;
             const p = game.nav.nearestWalkable(c.x + 3, c.z);
-            if (p && game.soldiers.filter(s => alive(s) && s.userData.team === 'blue').length < 55) spawn('blue', p.x, p.z);
+            if (p && game.soldiers.filter(s => alive(s) && s.userData.team === 'blue').length < 75) spawn('blue', p.x, p.z);
         }
         for (const s of game.soldiers) {
             const d = s.userData;

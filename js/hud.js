@@ -61,8 +61,8 @@ export function createHUD(game) {
         const mx = innerWidth / 2 - 90, my = innerHeight - 226;
         ctx.fillStyle = 'rgba(14,20,16,0.85)'; ctx.fillRect(mx, my, 180, 180);
         ctx.strokeStyle = '#59634e'; ctx.lineWidth = 1; ctx.strokeRect(mx, my, 180, 180);
-        const dot = (p, color, size) => { ctx.fillStyle = color; ctx.fillRect(mx + (p.x + 200) * 0.45 - size / 2, my + (p.z + 200) * 0.45 - size / 2, size, size); };
-        dot({ x: -130, z: 0 }, '#31536f', 10); dot({ x: 130, z: 0 }, '#6f3a31', 10);
+        const dot = (p, color, size) => { ctx.fillStyle = color; ctx.fillRect(mx + (p.x + 260) * 0.346 - size / 2, my + (p.z + 260) * 0.346 - size / 2, size, size); };
+        dot({ x: -170, z: 0 }, '#31536f', 10); dot({ x: 170, z: 0 }, '#6f3a31', 10);
         for (const s of game.soldiers) if (!s.userData.dead) dot(s.position, s.userData.selected ? '#ffe28a' : s.userData.team === 'blue' ? '#6db3ff' : '#ff6b58', 3);
         for (const v of game.vehicles || []) if (v.userData.hp > 0) dot(v.position, v.userData.team === 'blue' ? '#6db3ff' : '#ff6b58', 6);
 

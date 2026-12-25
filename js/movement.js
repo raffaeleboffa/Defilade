@@ -30,7 +30,7 @@ export function updateMovement(game, dt) {
             else {
                 const x = d.path[0].x - s.position.x, z = d.path[0].z - s.position.z, l = Math.hypot(x, z);
                 const speed = d.speed * (d.suppressed > 0 ? 0.75 : 1) * (d.health < 50 ? 0.75 : 1) * (d.sprint ? 1.5 : 1)
-                    * (game.world.blocked[Math.floor(s.position.x + 200) * 400 + Math.floor(s.position.z + 200)] === 2 ? 0.85 : 1);
+                    * (game.world.blocked[Math.floor(s.position.x + 260) * 520 + Math.floor(s.position.z + 260)] === 2 ? 0.85 : 1);
                 vx = x / l * speed; vz = z / l * speed;
             }
         }
@@ -45,7 +45,7 @@ export function updateMovement(game, dt) {
         else if (nav.walkAt(x, nz)) s.position.z = nz;
         const moved = Math.hypot(s.position.x - x, s.position.z - z);
         d.moving = !!walking && moved > 0.001;
-        const low = game.world.blocked[Math.floor(s.position.x + 200) * 400 + Math.floor(s.position.z + 200)] === 2;
+        const low = game.world.blocked[Math.floor(s.position.x + 260) * 520 + Math.floor(s.position.z + 260)] === 2;
         d.jumpT = low ? 0.3 : Math.max(0, (d.jumpT || 0) - dt);
         if (low && !d.jump) d.vj = 4.2;
         d.vj = (d.vj || 0) - 14 * dt;

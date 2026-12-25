@@ -6,15 +6,15 @@ import { heightAt } from './world.js';
 import { damage } from './combat.js';
 
 function makeTankNav(game) {
-    const N = 400, src = game.world.blocked, blocked = new Uint8Array(N * N);
+    const N = 520, src = game.world.blocked, blocked = new Uint8Array(N * N);
     for (let x = 0; x < N; x++) for (let z = 0; z < N; z++) {
         const i = x * N + z;
-        if (trenchDist(x - 199.5, z - 199.5) < 3.8) blocked[i] = 1;
+        if (trenchDist(x - 259.5, z - 259.5) < 3.8) blocked[i] = 1;
         if (src[i]) for (const k of [i, i - 1, i + 1, i - N, i + N]) if (k >= 0 && k < N * N) blocked[k] = 1;
     }
     for (const v of game.vehicles || []) {
         if (v.userData.hp > 0) continue;
-        const cx = Math.floor(v.position.x + 200), cz = Math.floor(v.position.z + 200);
+        const cx = Math.floor(v.position.x + 260), cz = Math.floor(v.position.z + 260);
         for (let x = -6; x <= 6; x++) for (let z = -6; z <= 6; z++)
             if (x * x + z * z <= 36) blocked[(cx + x) * N + cz + z] = 1;
     }

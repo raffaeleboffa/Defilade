@@ -1,6 +1,6 @@
-export const MAP_SIZE = 400;
+export const MAP_SIZE = 520;
 export const HALF = MAP_SIZE / 2;
-export const BASES = { blue: { x: -130, z: 0 }, red: { x: 130, z: 0 } };
+export const BASES = { blue: { x: -170, z: 0 }, red: { x: 170, z: 0 } };
 export const BASE_RADIUS = 6;
 export const CAPTURE_TIME = 120;
 export const MATCH_LIMIT = 40 * 60;

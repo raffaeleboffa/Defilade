@@ -12,6 +12,12 @@ function makeTankNav(game) {
         if (trenchDist(x - 199.5, z - 199.5) < 3.8) blocked[i] = 1;
         if (src[i]) for (const k of [i, i - 1, i + 1, i - N, i + N]) if (k >= 0 && k < N * N) blocked[k] = 1;
     }
+    for (const v of game.vehicles || []) {
+        if (v.userData.hp > 0) continue;
+        const cx = Math.floor(v.position.x + 200), cz = Math.floor(v.position.z + 200);
+        for (let x = -6; x <= 6; x++) for (let z = -6; z <= 6; z++)
+            if (x * x + z * z <= 36) blocked[(cx + x) * N + cz + z] = 1;
+    }
     return createNavigation({ blocked });
 }
 export function createVehicles(game) {
@@ -69,6 +75,7 @@ export function createVehicles(game) {
         if (d.hp > 0) return;
         v.traverse(o => { if (o.isMesh) o.material = mat(0x1b1a17); });
         d.turret.rotation.z = 0.2;
+        game.tankNav = null;
         game.log(`Carro ${d.team === 'blue' ? 'alleato' : 'nemico'} distrutto!`, d.team === 'blue' ? 'bad' : 'good');
     };
     game.blast = (p, team) => list.forEach(v => { if (v.userData.team !== team && flat(v.position, p) < 4) hurt(v, 60); });
@@ -124,6 +131,18 @@ export function createVehicles(game) {
                     else for (const s of foes) if (flat(s.position, p) < 3.5) damage(game, s, 90, null);
                 }
                 continue;
+            }
+            if (d.reverse > 0) {
+                d.reverse -= dt;
+                const bx = v.position.x - Math.sin(v.rotation.y) * dt * 2, bz = v.position.z - Math.cos(v.rotation.y) * dt * 2;
+                if (trenchDist(bx, bz) > 3.4) { v.position.x = bx; v.position.z = bz; }
+                v.rotation.y += dt * 0.5;
+                continue;
+            }
+            if (game.time > 45 && (d.check = (d.check ?? 4) - dt) <= 0) {
+                d.check = 4;
+                if (d.last && flat(d.last, v.position) < 1.5) { d.reverse = 2.5; d.think = 0; game.tankNav = null; }
+                d.last = { x: v.position.x, z: v.position.z };
             }
             if ((d.think -= dt) <= 0) {
                 d.think = 5;

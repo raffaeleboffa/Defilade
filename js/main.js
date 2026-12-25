@@ -91,6 +91,10 @@ function frame(now) {
     sun.target.position.copy(cam.target);
     sun.position.set(cam.target.x - 30, 80, cam.target.z + 35);
     player.view();
+    for (const s of game.soldiers) {
+        const close = cam.camera.position.distanceToSquared(s.position) < 2500;
+        for (const o of s.userData.rig.small) o.visible = close;
+    }
     renderer.render(scene, cam.camera);
     for (const s of game.soldiers) s.position.y = 0; // la logica resta sul piano
 }

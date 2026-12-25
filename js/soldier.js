@@ -25,6 +25,29 @@ function camo() {
     }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+function teamCamo(colors) {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const x = c.getContext('2d'); x.fillStyle = colors[0]; x.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 260; i++) {
+        x.fillStyle = colors[1 + i % 3];
+        x.beginPath(); x.ellipse((i * 97) % 256, (i * 57) % 256, 5 + i % 13, 3 + i % 7, i * 1.7, 0, 7); x.fill();
+    }
+    for (let i = 0; i < 9000; i++) { x.fillStyle = i % 2 ? 'rgba(0,0,0,.18)' : 'rgba(255,255,255,.08)'; x.fillRect((i * 131) % 256, (i * 71 + i / 7) % 256, 1, 2); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const TEAM = { blue: teamCamo(['#5d6b43', '#39462c', '#837a54', '#252b1e']), red: teamCamo(['#8b7350', '#5d4230', '#ab9770', '#3b2c22']) };
+const FACES = [0, 1, 2, 3].map(n => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 256, 128);
+    const oval = (px, py, rx, ry, color) => { x.fillStyle = color; x.beginPath(); x.ellipse(px, py, rx, ry, 0, 0, 7); x.fill(); };
+    if (n % 2) oval(64, 86, 24, 17, 'rgba(60,40,30,.35)');
+    for (const k of [-1, 1]) {
+        oval(64 + k * 12, 60, 6, 3, '#f4eee6'); oval(64 + k * 12, 60, 2.6, 2.8, ['#3a2416', '#2d4a5c', '#3d4a28', '#1d120c'][n]);
+        oval(64 + k * 12, 53, 8, 2, '#4a3222');
+    }
+    oval(64, 72, 5, 3, 'rgba(120,60,40,.45)'); oval(64, 83, 10, 2.5, '#8a4a40');
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+});
 const CAMO = camo();
 const G = { thigh: lathe([[0, -0.25], [0.07, -0.23], [0.085, -0.1], [0.118, 0.08], [0.11, 0.2], [0, 0.26]]),
     shin: lathe([[0, -0.25], [0.058, -0.22], [0.062, -0.12], [0.096, 0.07], [0.072, 0.19], [0, 0.23]]),
@@ -32,14 +55,16 @@ const G = { thigh: lathe([[0, -0.25], [0.07, -0.23], [0.085, -0.1], [0.118, 0.08
     fore: lathe([[0, -0.17], [0.038, -0.15], [0.072, 0.07], [0, 0.16]]),
     torso: lathe([[0, -0.36], [0.18, -0.32], [0.165, -0.14], [0.22, 0.08], [0.255, 0.23], [0.13, 0.33], [0, 0.36]]).scale(1, 1, 0.72),
     head: new THREE.SphereGeometry(0.15, 16, 14).scale(0.88, 1.1, 0.98), box: softBox(),
-    helmet: new THREE.SphereGeometry(0.19, 14, 8, 0, 7, 0, 1.7), blood: new THREE.CircleGeometry(0.8, 18) };
+    helmet: lathe([[0.19, -0.03], [0.202, -0.005], [0.18, 0.06], [0.125, 0.14], [0, 0.175]]), blood: new THREE.CircleGeometry(0.8, 18) };
 
 export function createSoldier(scene, team, id, x, z, facing) {
     const [cu, cg] = team === 'blue' ? [0x586e45, 0x35402b] : [0x8d6345, 0x4a3022];
     const materials = [];
     const mat = color => { const m = new THREE.MeshStandardMaterial({ color, roughness: 0.85 }); materials.push(m); return m; };
     const uni = mat(cu), gear = mat(cg), skin = mat([0xc09070, 0xa87455, 0xd6a988, 0x7a5038][id % 4]), dark = mat(0x1d1e1a);
-    uni.map = CAMO;
+    uni.map = TEAM[team]; uni.color.set(0xffffff);
+    const face = mat(skin.color.getHex()); face.map = FACES[id % 4];
+    const small = [];
     const root = new THREE.Group(), body = new THREE.Group();
     root.add(body);
     const group = (p, x, y, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
@@ -66,17 +91,17 @@ export function createSoldier(scene, team, id, x, z, facing) {
     part(upper, G.box, gear, 0, 0.34, 0.14, [0.42, 0.36, 0.18]);
     part(upper, G.box, gear, 0, 0.36, -0.25, [0.34, 0.42, 0.18]);
     const head = group(upper, 0, 0.8);
-    part(head, G.head, skin, 0, 0, 0);
-    part(head, G.helmet, gear, 0, 0.03, 0);
-    const bit = (p, m, x, y, z, s) => { part(p, G.box, m, x, y, z, s).castShadow = false; };
+    part(head, G.head, face, 0, 0, 0);
+    part(head, G.helmet, uni, 0, 0.035, -0.005);
+    const bit = (p, m, x, y, z, s) => { const o = part(p, G.box, m, x, y, z, s); o.castShadow = false; small.push(o); };
     for (const k of [-1, 1]) {
-        bit(head, dark, k * 0.055, 0.01, 0.142, [0.035, 0.025, 0.02]);
+        bit(head, skin, k * 0.138, -0.01, 0, [0.03, 0.07, 0.05]);
         bit(head, dark, k * 0.145, -0.04, 0.02, [0.015, 0.17, 0.025]);
         bit(upper, gear, k * 0.27, 0.6, 0, [0.17, 0.09, 0.22]);
         bit(upper, gear, k * 0.12, 0.2, 0.25, [0.13, 0.16, 0.09]);
     }
     bit(head, skin, 0, -0.035, 0.15, [0.04, 0.06, 0.05]);
-    bit(head, dark, 0, -0.085, 0.135, [0.07, 0.015, 0.02]);
+    
     bit(upper, skin, 0, 0.66, 0, [0.12, 0.14, 0.12]);
     bit(upper, dark, 0, 0.03, 0, [0.46, 0.09, 0.34]);
     bit(upper, gear, 0, 0.62, -0.27, [0.4, 0.14, 0.16]);
@@ -109,6 +134,15 @@ export function createSoldier(scene, team, id, x, z, facing) {
     if (role === 'granatiere') for (const k of [-1, 0, 1]) bit(upper, dark, k * 0.13, 0.08, 0.26, [0.09, 0.12, 0.09]);
     if (role === 'ufficiale') { bit(head, red, 0, 0.17, 0, [0.3, 0.08, 0.3]); for (const k of [-1, 1]) bit(upper, mat(0xd9b64a), k * 0.27, 0.66, 0, [0.12, 0.03, 0.12]); }
     if (role === 'geniere') { bit(upper, mat(0x8a6a3a), -0.18, 0.3, -0.4, [0.05, 0.65, 0.05]); bit(upper, dark, -0.18, 0.66, -0.4, [0.18, 0.16, 0.04]); }
+    for (const k of [-1, 1]) {
+        bit(upper, dark, k * 0.13, 0.42, 0.235, [0.05, 0.42, 0.025]);
+        bit(upper, gear, k * 0.2, 0.06, 0.18, [0.13, 0.15, 0.1]);
+        bit(upper, uni, k * 0.08, 0.66, 0.08, [0.09, 0.07, 0.05]);
+    }
+    for (const el of elbows) { bit(el, dark, 0, -0.29, 0.005, [0.1, 0.11, 0.1]); bit(el, dark, 0.045, -0.3, 0.04, [0.035, 0.07, 0.04]); }
+    for (const kn of knees) { bit(kn, gear, 0, -0.51, 0.06, [0.2, 0.04, 0.34]); bit(kn, dark, 0, -0.36, 0, [0.15, 0.1, 0.16]); }
+    bit(rifle, dark, 0, -0.2, 0.14, [0.05, 0.16, 0.09]); bit(rifle, gear, 0, -0.02, 0.28, [0.1, 0.09, 0.3]);
+    bit(rifle, dark, 0, 0.17, 0.02, [0.06, 0.06, 0.18]);
     const blood = part(root, G.blood, new THREE.MeshBasicMaterial({ color: 0x4a0d0a, transparent: true, opacity: 0.75 }), 0, 0.05, 0);
     blood.rotation.x = -Math.PI / 2;
     blood.visible = false;
@@ -122,7 +156,7 @@ export function createSoldier(scene, team, id, x, z, facing) {
         lastSeen: -99, scanTimer: (id * 0.09) % 0.3, fireCd: 0, suppressed: 0, recoil: 0, hitFlash: 0, throwT: 0,
         inCover: false, coverPoint: null, coverKey: undefined, selected: false,
         anim: { clock: id, crouch: 0, prone: 0, fall: 0 },
-        rig: { flash, body, legs, knees, upper, head, arms, elbows, rifle, blood, materials } };
+        rig: { small, flash, body, legs, knees, upper, head, arms, elbows, rifle, blood, materials } };
     scene.add(root);
     return root;
 }
@@ -213,6 +247,11 @@ export function animateSoldier(s, dt) {
     if (!lying && d.hammer) r.arms[1].rotation.x = -1.3 - Math.abs(Math.sin(a.clock * 4)) * 1.2;
     if (!lying && d.signal > 0) { d.signal -= dt; r.arms[0].rotation.set(-2.7, 0, Math.sin(a.clock * 6) * 0.4); r.elbows[0].rotation.x = -0.3; }
     if (!lying && moving && !d.carry && (d.enemy || d.suppressed > 0)) a.crouch = 0.6;
+    if (!lying && !moving && d.resting && !d.enemy && !d.kneel) {
+        r.body.position.y -= 0.45;
+        r.legs[0].rotation.x = -1.6; r.knees[0].rotation.x = 1.6; r.legs[1].rotation.x = 0; r.knees[1].rotation.x = 1.6;
+        r.upper.rotation.x = 0.25; r.head.rotation.y = Math.sin(a.clock * 0.3 + d.id) * 0.7;
+    }
     // spinta, volo e rimbalzo
     s.position.x += (d.kx || 0) * dt; s.position.z += (d.kz || 0) * dt;
     const drag = Math.exp(-6 * dt); d.kx = (d.kx || 0) * drag; d.kz = (d.kz || 0) * drag;

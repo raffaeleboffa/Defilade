@@ -161,7 +161,7 @@ export function createVehicles(game) {
                 d.think = 5;
                 const goal = BASES[d.team === 'blue' ? 'red' : 'blue'];
                 // i carri avanzano dopo 40 s
-                d.path = game.time > 40 ? (game.tankNav ??= makeTankNav(game)).findPath(v.position, { x: goal.x, z: v.position.z * 0.6 }) : null;
+                d.path = game.time > (d.go ??= 30 + list.indexOf(v) * 14) ? (game.tankNav ??= makeTankNav(game)).findPath(v.position, { x: goal.x, z: (d.lane ??= v.position.z * 2.2) }) : null;
             }
             const next = d.path?.[0];
             if (!next) continue;
@@ -176,7 +176,7 @@ export function createVehicles(game) {
                 const nx = v.position.x + Math.sin(v.rotation.y) * dt * 2.2, nz = v.position.z + Math.cos(v.rotation.y) * dt * 2.2;
                 const slow = trenchDist(nx, nz) < 3.2 ? 0.5 : 1; // scavalca la trincea
                 const tx = v.position.x + (nx - v.position.x) * slow, tz = v.position.z + (nz - v.position.z) * slow;
-                const tank = list.some(o => o !== v && Math.hypot(o.position.x - tx, o.position.z - tz) < 6
+                const tank = list.some(o => o !== v && Math.hypot(o.position.x - tx, o.position.z - tz) < 10
                     && Math.hypot(o.position.x - tx, o.position.z - tz) < flat(o.position, v.position));
                 const man = game.soldiers.some(s => {
                     if (s.userData.dead || s.userData.team !== d.team) return false;

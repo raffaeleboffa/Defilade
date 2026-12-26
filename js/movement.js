@@ -17,7 +17,7 @@ export function updateMovement(game, dt) {
         for (const o of units) {
             if (o === s) continue;
             const x = s.position.x - o.position.x, z = s.position.z - o.position.z, l = Math.hypot(x, z);
-            if (l > 0.001 && l < 0.9) { const w = (0.9 - l) / l; sx += x * w; sz += z * w; }
+            if (l > 0.001 && l < 0.7) { const w = (0.7 - l) / l; sx += x * w; sz += z * w; }
         }
         for (const v of game.vehicles || []) {
             const x = s.position.x - v.position.x, z = s.position.z - v.position.z, l = Math.hypot(x, z);
@@ -39,6 +39,15 @@ export function updateMovement(game, dt) {
                 vx = x / l * speed; vz = z / l * speed;
             }
         }
+        // se continua a invertire la marcia, si ferma un attimo
+        d.sT = (d.sT || 0) + dt;
+        if (d.sT > 0.3) {
+            const ax = s.position.x - (d.lx ?? s.position.x), az = s.position.z - (d.lz ?? s.position.z);
+            d.flip = ax * (d.ax || 0) + az * (d.az || 0) < -0.02 ? (d.flip || 0) + 1 : Math.max(0, (d.flip || 0) - 0.25);
+            Object.assign(d, { sT: 0, ax, az, lx: s.position.x, lz: s.position.z });
+            if (d.flip >= 2) { d.flip = 0; d.fermo = 2; }
+        }
+        if (d.fermo > 0) { d.fermo -= dt; vx = vz = 0; }
         const walking = vx || vz;
         vx += sx * (walking ? 1.2 : 0.7); vz += sz * (walking ? 1.2 : 0.7);
         const blend = Math.min(1, dt * 9);

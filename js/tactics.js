@@ -78,7 +78,7 @@ export function createTactics(game) {
             const hurtNear = game.soldiers.some(o => o !== s && o.userData.team === d.team && o.userData.downed
                 && !o.userData.dead && !o.userData.ward && !o.userData.claimed && (!o.userData.rescuer || o.userData.rescuer === s) && o.position.distanceTo(s.position) < 20);
             if (d.enemy || game.time - d.lastSeen < 6 || hurtNear) { if (d.order?.auto && !d.order.officer) { d.order = null; d.path = null; } continue; }
-            if (d.order) continue;
+            if (d.order || ((d.team === 'red' || TACTICS[tactic] === 'automatica') && d.plotone !== undefined)) continue;
             const lane = (d.id % 6 - 2.5) * 3;
             if (d.team === 'red') {
                 if (d.home) go(s, d.home.x, d.home.z);
@@ -267,7 +267,7 @@ export function createTactics(game) {
         }
         rescue(dt);
         builders(dt);
-        officers(dt);
+        
         preview.show(kind, mouse, turned, kind && valid(mouse));
         info.textContent = `Rifornimenti: ${Math.floor(supplies)} | Tattica: ${TACTICS[tactic]}` + sites.map(c => ` | Cantiere ${Math.floor(c.p * 100)}% (${c.crew.length} uomini)`).join('');
     };

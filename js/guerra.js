@@ -52,7 +52,7 @@ export function createWar(game) {
         d.running = !!(d.moving && (danger || far || d.sprint));
         d.speed = d.running ? 4.8 : d.enemy ? 2.9 : 2.4;
         d.sprint = false;
-        if (d.busy) return;
+        if (d.busy || d.cura) return;
 
         if (d.fear > 0.7) d.suppressed = Math.max(d.suppressed, 0.3); // stress: mira peggiore
         const threat = d.enemy?.position || hit?.a || d.threat;
@@ -68,10 +68,10 @@ export function createWar(game) {
         }
         if (threat && !d.moving) s.rotation.y = Math.atan2(threat.x - p.x, threat.z - p.z);
         const close = mates.find(o => up(o) && d2(o.position, p) < 1.5);
-        if (close) { d.kx = (p.x - close.position.x) * 1.5; d.kz = (p.z - close.position.z) * 1.5; }
+        
 
         // ripiega verso i compagni se isolato
-        if (d.enemy && d.team === 'blue' && !d.manual && !mates.some(up)) {
+        if (d.enemy && d.team === 'blue' && !d.manual && !d.inCover && !d.spot && !mates.some(up)) {
             const friend = game.soldiers.find(o => o !== s && up(o) && o.userData.team === d.team && d2(o.position, p) < 40);
             if (friend) d.danger = { until: game.time + 1, to: friend.position.clone() };
         }
@@ -146,7 +146,7 @@ export function createWar(game) {
     }
     const ball = new THREE.IcosahedronGeometry(1, 0), cyl = new THREE.CylinderGeometry(1, 1, 1, 8);
     scatter(ball, 0x41592f, 700, 0.6, 0.45, 0.6, 0.25);          // cespugli
-    scatter(cyl, 0xa39a55, 1500, 0.03, 1, 0.03, 0.4);            // erba alta
+                // erba alta
     scatter(ball, 0xc4432f, 900, 0.09, 0.09, 0.09, 0.35);        // papaveri
     scatter(cyl, 0x5b442b, 160, 0.35, 0.5, 0.35, 0.2);           // ceppi
     scatter(BOX, 0x4d3824, 90, 3, 0.35, 0.35, 0.2);              // tronchi caduti

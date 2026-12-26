@@ -23,10 +23,12 @@ export function createPlayer(game) {
     }
     function leave() {
         if (!me) return;
+        const last = me;
         Object.assign(me.userData, { possessed: false, manual: false, crouching: false });
         me = null; firing = false;
         for (const k in keys) keys[k] = false;
         hud.style.display = 'none'; button.style.display = '';
+        if (last) { last.userData.fp = false; last.userData.rig.modelBody.traverse(o => o.layers.set(0)); }
         if (document.pointerLockElement) document.exitPointerLock();
         game.cam.pan(0, 0);
     }
@@ -67,7 +69,7 @@ export function createPlayer(game) {
         }
         const from = p.clone().setY(1.3);
         const to = hit ? hit.position.clone().setY(1.1)
-            : from.clone().set(p.x + Math.sin(yaw) * 40, 1.3 + pitch * 40, p.z + Math.cos(yaw) * 40);
+            : from.clone().set(p.x + Math.sin(yaw) * 40, 1.3 + pitch * 40 + heightAt(p.x, p.z) - heightAt(p.x + Math.sin(yaw) * 40, p.z + Math.cos(yaw) * 40), p.z + Math.cos(yaw) * 40);
         game.effects.tracer(from, to, 0xffd27a);
         if (hit) { game.effects.impact(to, 0x8a2a1e); damage(game, hit, 40 + Math.random() * 30, me); }
     }
@@ -97,6 +99,8 @@ export function createPlayer(game) {
         },
         view() {
             if (!me) return;
+            me.userData.fp = first;
+            me.userData.rig.modelBody.traverse(o => o.layers.set(first ? 1 : 0));
             const fx = Math.sin(yaw), fz = Math.cos(yaw), back = first ? -0.35 : 3.2, side = first ? 0 : 0.8;
             const x = me.position.x - fx * back - fz * side, z = me.position.z - fz * back + fx * side;
             const eye = heightAt(me.position.x, me.position.z) + (me.userData.crouching ? 1.3 : 1.95) + (first ? 0 : 0.4);

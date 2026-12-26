@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ciuffo, chioma } from './verde.js';
 import { buildTrenches, TW, TD } from './trincee.js';
 import { MAP_SIZE, HALF, BASES, BASE_RADIUS } from './config.js';
 
@@ -136,7 +137,7 @@ export function buildWorld(scene) {
         else if (i % 9 === 0) addBox(world, scene, x, z, 1, 5, 1.1, 'sand');
         else {
             addBox(world, scene, x, z, 0.5, 0.5, 2.4, 'wood');
-            const crown = new THREE.Mesh(new THREE.ConeGeometry(1.4, 3.2, 7), M.leaf);
+            const crown = new THREE.Mesh(chioma(), M.leaf);
             crown.position.set(x, heightAt(x, z) + 3.4, z);
             crown.castShadow = true;
             scene.add(crown);
@@ -146,7 +147,7 @@ export function buildWorld(scene) {
             scene.add(top);
         }
     }
-    const grass = new THREE.InstancedMesh(new THREE.ConeGeometry(0.18, 0.55, 4), mat(0xffffff), 22000);
+    const grass = new THREE.InstancedMesh(ciuffo(), Object.assign(mat(0xffffff), { side: THREE.DoubleSide }), 22000);
     const o = new THREE.Object3D();
     for (let i = 0; i < 22000; i++) {
         const x = rnd() * 394 - 197, z = rnd() * 394 - 197, flower = i % 30 === 0;

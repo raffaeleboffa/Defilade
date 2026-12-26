@@ -66,6 +66,7 @@ export function createStrategy(game) {
 
     function lead(side, op) {
         op.wave++;
+        return; // restano mortai e fumo; i movimenti li decidono i plotoni
         const sniperRole = 'cecchino';
         op.units.forEach((u, i) => {
             if (!free(u, side.team)) return;

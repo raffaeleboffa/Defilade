@@ -1,6 +1,7 @@
 import './caricamento.js';
 import { retarget, crawl } from './anim.js';
 import * as THREE from 'three';
+import { createPlatoons } from './plotoni.js';
 import { createWar2 } from './guerra2.js';
 import { createWar } from './guerra.js';
 import { createCamera } from './camera.js';
@@ -48,7 +49,7 @@ const cam = createCamera(innerWidth / innerHeight);
 const world = buildWorld(scene);
 const fx = createEffects(scene);
 const lift = v => v.clone().setY(v.y + heightAt(v.x, v.z));
-const effects = { ...fx, tracer: (a, b, c) => fx.tracer(lift(a), lift(b), c), impact: (p, c) => fx.impact(lift(p), c) };
+const effects = { ...fx, tracer: (a, b, c) => fx.tracer(game.soldiers.find(s => s.userData.muzzle && Math.hypot(s.position.x - a.x, s.position.z - a.z) < 0.3)?.userData.muzzle.clone() || lift(a), lift(b), c), impact: (p, c) => fx.impact(lift(p), c) };
 
 const game = {
     scene, world, nav: createNavigation(world), effects,
@@ -70,6 +71,7 @@ const war2 = createWar2(game);
 const strategy = createStrategy(game);
 const brain = createBrain(game);
 const look = createLook(game);
+const platoons = createPlatoons(game);
 game.log('Conquista la base nemica. Trincee e alture offrono copertura.');
 
 let last = performance.now();
@@ -84,6 +86,7 @@ function frame(now) {
     if (match.state.running) {
         brain.step(dt);
         tactics(dt);
+        platoons(dt);
         strategy(dt);
         for (const s of game.soldiers) if (!s.userData.busy && !(s.userData.possessed && !s.userData.downed)) updateAI(game, s, dt);
         vehicles(dt);

@@ -19,7 +19,7 @@ export function fireAt(game, shooter, target) {
     const hit = Math.random() < p;
 
     const from = new THREE.Vector3(shooter.position.x, sd.inCover ? 0.9 : 1.3, shooter.position.z);
-    const to = new THREE.Vector3(target.position.x, td.inCover ? 0.8 : 1.0, target.position.z);
+    const to = new THREE.Vector3(target.position.x, td.downed || td.anim.prone > 0.5 ? 0.3 : td.inCover ? 0.8 : 1.0, target.position.z);
     if (!hit) {
         const spread = 1 + dist * 0.06;
         to.x += (Math.random() * 2 - 1) * spread;
@@ -52,7 +52,7 @@ export function damage(game, s, amount, source) {
     }
     d.hitFlash = 1;
     if (d.downed) { kill(game, s, source); return; }
-    if (d.health <= 0) { d.health = 0; down(game, s); }
+    if (d.health <= 0) { const morto = d.health < -20 || Math.random() < 0.4; d.health = 0; if (morto) kill(game, s, source); else down(game, s); }
 }
 
 export function down(game, s) {

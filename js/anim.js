@@ -80,7 +80,7 @@ export function retarget(s, dt) {
         }
     }
 
-    // fucile nella mano destra
+    // fucile nella mano destra (in prima persona davanti agli occhi)
     const hand = bones.get('RightHand');
     if (!lying && hand) {
         if (r.rifle.parent !== s) s.add(r.rifle);
@@ -89,8 +89,11 @@ export function retarget(s, dt) {
         s.worldToLocal(hand.getWorldPosition(r.rifle.position));
         r.rifle.quaternion.copy(s.getWorldQuaternion(pq).invert().multiply(r.upper.getWorldQuaternion(q)));
         r.rifle.translateZ(0.12);
+        if (d.fp) { r.rifle.position.set(-0.2, 1.38, 0.45); r.rifle.quaternion.identity(); }
+        r.flash.updateWorldMatrix(true, false);
+        d.muzzle = r.flash.getWorldPosition(d.muzzle || V());
         r.rifle.visible = !(d.carry || d.drag || d.throwT > 0);
-    } else r.rifle.visible = true;
+    } else { r.rifle.visible = true; d.muzzle = null; }
 }
 
 function kneel(r) {
@@ -98,28 +101,21 @@ function kneel(r) {
     r.legs[0].rotation.x = -1.6; r.knees[0].rotation.x = 1.6; r.legs[1].rotation.x = 0; r.knees[1].rotation.x = 1.6;
 }
 const arm = (r, i, x, el, z = 0) => { r.arms[i].rotation.set(x, 0, z); r.elbows[i].rotation.x = el; };
-const IDLE = ['niente', 'guarda', 'ginocchio', 'arma', 'bere', 'elmetto', 'stira', 'indica', 'osserva'];
+const IDLE = ['niente', 'niente', 'niente', 'niente', 'guarda', 'ginocchio', 'arma', 'bere', 'elmetto'];
 const COVER = ['lato', 'sopra', 'cieco', 'ginocchio', 'giu'];
 const FIRE = ['mira', 'mira', 'ginocchio', 'chino'];
 
 // varietà di azioni: ogni soldato ne sceglie una per qualche secondo
 function actions(s, dt) {
     const d = s.userData, r = d.rig, t = d.anim.clock;
-    if (d.downed || d.dead) {
-        if (!d.crawl) return;
-        const w = Math.sin(t * 2);
-        arm(r, 0, -2.6 + w * 0.45, -0.7 - w * 0.4, -0.3); arm(r, 1, -2.6 - w * 0.45, -0.7 + w * 0.4, 0.3);
-        r.knees[w > 0 ? 0 : 1].rotation.x += Math.abs(w) * 0.6;
-        r.head.rotation.x = -0.7;
-        return;
-    }
+    if (d.downed || d.dead) { wounded(r, d, t); return; }
     r.upper.rotation.z += (d.anim.lean || 0) * 0.4; // tolgo lo spostamento di lato fisso
     if (d.moving || d.kneel || d.carry || d.drag || d.possessed || d.anim.prone > 0.3 || d.throwT > 0 || d.signal > 0 || d.hammer) { d.actT = 0; return; }
     const set = d.inCover && d.enemy ? COVER : d.enemy ? FIRE : IDLE;
     d.actT = (d.actT || 0) - dt;
     if (d.actT <= 0 || d.actSet !== set) {
         d.actSet = set; d.act = set[Math.floor(Math.random() * set.length)];
-        d.actT = 1.5 + Math.random() * (set === IDLE ? 4 : 2);
+        d.actT = 1.5 + Math.random() * (set === IDLE ? 8 : 2);
     }
     const u = r.upper.rotation, h = r.head.rotation, w = Math.sin(t * 1.5);
     switch (d.act) {
@@ -154,4 +150,28 @@ export function crawl(game, s, dt) {
     const step = 0.35 * dt * (0.5 + Math.abs(Math.sin(d.anim.clock * 2)));
     const nx = s.position.x + Math.sin(s.rotation.y) * step, nz = s.position.z + Math.cos(s.rotation.y) * step;
     if (game.nav.walkAt(nx, nz)) { s.position.x = nx; s.position.z = nz; d.crawl = true; }
+}
+
+// pose dei feriti: strisciare, tenersi la ferita, chiedere aiuto
+function wounded(r, d, t) {
+    const set = (i, x, z, k) => { r.legs[i].rotation.set(x, 0, z); r.knees[i].rotation.x = k; };
+    const i = d.id % 2, o = 1 - i;
+    if (d.dead) { set(i, -0.35, 0.25, 0.8); set(o, 0, -0.1, 0.1); arm(r, i, -2.3, -0.9, 0.7); arm(r, o, -0.2, -0.3, -0.5); return; }
+    if (d.crawl) { // gomito e ginocchio opposti, a fatica
+        const w = Math.sin(t * 2);
+        for (const n of [0, 1]) {
+            const u = Math.max(0, n ? -w : w);
+            arm(r, n, -2.1 - u * 0.8, -1.5 + u, (n ? 1 : -1) * 0.5);
+            set(1 - n, -u * 0.2, (n ? -1 : 1) * u * 0.5, u * 1.2);
+        }
+        r.upper.rotation.y = w * 0.15; r.head.rotation.x = -0.6;
+        return;
+    }
+    const slow = Math.sin(t * 0.35 + d.id), breath = Math.sin(t * 1.6);
+    set(i, -0.8 - slow * 0.1, 0.1, 1.5 + slow * 0.15); set(o, -0.1, -0.15, 0.25);
+    arm(r, o, -0.55 - breath * 0.04, -1.9, o ? -0.35 : 0.35); // mano sulla ferita
+    if (Math.sin(t * 0.22 + d.id * 2) > 0.75) arm(r, i, -1.7, -0.5 + breath * 0.2); // chiede aiuto
+    else arm(r, i, -0.15, -0.4, (i ? 1 : -1) * 0.8);
+    r.upper.rotation.x = 0.1 + breath * 0.03; r.upper.rotation.y = slow * 0.2;
+    r.head.rotation.set(0.25, slow * 0.7, 0);
 }

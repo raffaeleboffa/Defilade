@@ -55,7 +55,7 @@ export function createBrain(game) {
         jobs.splice(jobs.indexOf(j), 1);
     }
 
-    const free = s => { const d = s.userData; return up(s) && !d.busy && !d.possessed && !d.manual && !d.carry && !d.covering && !d.guard; };
+    const free = s => { const d = s.userData; return up(s) && !d.busy && !d.possessed && !d.manual && !d.carry && !d.covering && !d.guard && !d.cura; };
 
     function planRescues() {
         const casualties = game.soldiers.filter(p => p.userData.downed && !p.userData.dead && !p.userData.claimed && !p.userData.ward && !p.userData.carried)

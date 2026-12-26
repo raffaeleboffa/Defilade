@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { recover } from './cura.js';
 import { SOLDIER, BASES, BASE_RADIUS, MAP_SIZE, AI_ADVANCE_DELAY } from './config.js';
 import { hasLOS, cellOf, cellCenter } from './world.js';
 import { fireAt, revive, kill } from './combat.js';
@@ -17,7 +18,7 @@ function canShoot(game, s, t) {
 
 function shoot(game, s, t) {
     const d = s.userData;
-    s.rotation.y = Math.atan2(t.position.x - s.position.x, t.position.z - s.position.z);
+    if (!d.path) s.rotation.y = Math.atan2(t.position.x - s.position.x, t.position.z - s.position.z);
     if (d.fireCd > 0) return;
     d.fireCd = SOLDIER.fireCooldown * (0.85 + Math.random() * 0.3) * ({ cecchino: 3, mitragliere: 0.3 }[d.role] ?? 1);
     const mag = { mitragliere: 150, cecchino: 10 }[d.role] ?? 30;
@@ -143,6 +144,7 @@ export function updateAI(game, s, dt) {
     const d = s.userData;
     if (d.dead) return;
     if (d.downed) { updateDowned(game, s, dt); return; }
+    if (recover(game, s, dt)) return;
 
     d.fireCd -= dt;
     d.suppressed = Math.max(0, d.suppressed - dt);

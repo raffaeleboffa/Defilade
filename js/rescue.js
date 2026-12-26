@@ -13,7 +13,7 @@ export function createRescue(game, medics) {
         if (!d.path) d.path = game.nav.findPath(s.position, to);
     }
     function end(j) {
-        for (const s of [j.a, j.b]) Object.assign(s.userData, { busy: false, path: null, follow: null, kneel: false, carry: false, speed: 2.8 });
+        for (const s of [j.a, j.b]) Object.assign(s.userData, { busy: false, path: null, follow: null, kneel: false, carry: false, drag: false, speed: 2.8 });
         Object.assign(j.p.userData, { carried: false, rescuer: null, claimed: false });
         game.scene.remove(j.bed);
         jobs.splice(jobs.indexOf(j), 1);
@@ -44,11 +44,11 @@ export function createRescue(game, medics) {
             a.userData.busy = b.userData.busy = d.claimed = true;
             a.userData.path = b.userData.path = null;
             d.rescuer = a;
-            const bed = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 2.4), new THREE.MeshStandardMaterial({ color: 0xcfc6a8 }));
+            const bed = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.14, 2.9), new THREE.MeshStandardMaterial({ color: 0xcfc6a8 }));
             bed.visible = false;
             for (const k of [-1, 1]) {
-                const pole = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 3.5), new THREE.MeshStandardMaterial({ color: 0x5a4329 }));
-                pole.position.x = k * 0.48; bed.add(pole);
+                const pole = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 4.1), new THREE.MeshStandardMaterial({ color: 0x5a4329 }));
+                pole.position.x = k * 0.6; bed.add(pole);
             }
             game.scene.add(bed);
             jobs.push({ a, b, p, bed });
@@ -59,7 +59,28 @@ export function createRescue(game, medics) {
             if (d.dead || !d.downed || lost(a) || lost(b)) { end(j); continue; }
             d.downTimer = 30; // stabilizzato
             if (!d.carried) {
-                walk(a, p.position); walk(b, p.position);
+                if (!a.userData.drag) walk(a, p.position);
+                walk(b, p.position);
+                const near = a.userData.drag || dist(a.position, p.position) < 2.2;
+                if (near && dist(b.position, p.position) >= 3.5) {
+                    if (!a.userData.drag) { a.userData.path = null; j.back ??= a.position.clone(); }
+                    Object.assign(a.userData, { drag: true, kneel: false, speed: 1.1 });
+                    const h = [...medics].sort((u, v) => dist(u, a.position) - dist(v, a.position))[0];
+                    walk(a, new THREE.Vector3(h.x, 0, h.z + 3));
+                    const fx = Math.sin(a.rotation.y), fz = Math.cos(a.rotation.y);
+                    p.position.set(a.position.x - fx * 2.1, 0, a.position.z - fz * 2.1);
+                    p.rotation.y = a.rotation.y + Math.PI;
+                    d.fallDir = -1;
+                    if ((j.re = (j.re || 0) + dt) > 1) { j.re = 0; b.userData.path = null; }
+                    if (dist(a.position, h) < 5) {
+                        const back = j.back;
+                        end(j);
+                        Object.assign(d, { claimed: true, ward: 30, back });
+                        for (const s of [a, b]) sendBack(s, back);
+                    }
+                    continue;
+                }
+                if (a.userData.drag) Object.assign(a.userData, { drag: false, path: null });
                 if (dist(a.position, p.position) < 2.2 && dist(b.position, p.position) < 3.5) {
                     j.t = (j.t || 0) + dt;
                     for (const s of [a, b]) {
@@ -67,8 +88,8 @@ export function createRescue(game, medics) {
                         s.rotation.y = Math.atan2(p.position.x - s.position.x, p.position.z - s.position.z);
                     }
                     if (j.t > 1) {
-                        d.carried = bed.visible = true; d.fallDir = -1; j.back = a.position.clone();
-                        for (const s of [a, b]) Object.assign(s.userData, { kneel: false, carry: true, speed: 2 });
+                        d.carried = bed.visible = true; d.fallDir = -1; j.back ??= a.position.clone();
+                        for (const s of [a, b]) Object.assign(s.userData, { kneel: false, carry: true, speed: 2.6 });
                     }
                 }
                 continue;

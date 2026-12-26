@@ -101,16 +101,6 @@ export function createVehicles(game) {
     game.blast = (p, team) => list.forEach(v => { if (v.userData.team !== team && flat(v.position, p) < 4) hurt(v, 60); });
 
     return function update(dt) {
-        for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-            const a = list[i], b = list[j], x = b.position.x - a.position.x, z = b.position.z - a.position.z;
-            const l = Math.hypot(x, z) || 0.01, over = 6.4 - l;
-            if (over <= 0) continue;
-            const wa = a.userData.hp > 0 ? 1 : 0, wb = b.userData.hp > 0 ? 1 : 0;
-            if (!wa && !wb) continue;
-            const k = over / l / (wa + wb);
-            a.position.x -= x * k * wa; a.position.z -= z * k * wa;
-            b.position.x += x * k * wb; b.position.z += z * k * wb;
-        }
         for (const v of list) {
             const d = v.userData;
             v.position.y = heightAt(v.position.x, v.position.z);
@@ -118,7 +108,10 @@ export function createVehicles(game) {
             v.barrel.position.z = 2.2 - d.kick * 0.55;
             v.flash.visible = d.hp > 0 && d.kick > 0.75;
             const sy = Math.sin(v.rotation.y), cy = Math.cos(v.rotation.y);
-            const at = (side, fwd) => heightAt(v.position.x + cy * side + sy * fwd, v.position.z - sy * side + cy * fwd);
+            const at = (side, fwd) => {
+                const x = v.position.x + cy * side + sy * fwd, z = v.position.z - sy * side + cy * fwd;
+                return heightAt(x, z) + (trenchDist(x, z) < 1.1 ? 1.4 : 0);
+            };
             const hf = at(0, 2.2), hb = at(0, -2.2), hr = at(1.5, 0), hl = at(-1.5, 0);
             v.position.y = (hf + hb + hr + hl) / 4;
             v.rotation.x = -Math.atan2(hf - hb, 4.4) - d.kick * 0.04 * Math.cos(d.turret.rotation.y);
@@ -182,7 +175,16 @@ export function createVehicles(game) {
                 if (Math.random() < dt * 8) game.effects.puff(v.position.clone().setY(v.position.y + 0.2), 0x8a7a58, 1, 0.9, 2.5);
                 const nx = v.position.x + Math.sin(v.rotation.y) * dt * 2.2, nz = v.position.z + Math.cos(v.rotation.y) * dt * 2.2;
                 const slow = trenchDist(nx, nz) < 3.2 ? 0.5 : 1; // scavalca la trincea
-                v.position.x += (nx - v.position.x) * slow; v.position.z += (nz - v.position.z) * slow;
+                const tx = v.position.x + (nx - v.position.x) * slow, tz = v.position.z + (nz - v.position.z) * slow;
+                const tank = list.some(o => o !== v && Math.hypot(o.position.x - tx, o.position.z - tz) < 6
+                    && Math.hypot(o.position.x - tx, o.position.z - tz) < flat(o.position, v.position));
+                const man = game.soldiers.some(s => {
+                    if (s.userData.dead || s.userData.team !== d.team) return false;
+                    const x = s.position.x - tx, z = s.position.z - tz, sn = Math.sin(v.rotation.y), cs = Math.cos(v.rotation.y);
+                    const f = x * sn + z * cs;
+                    return f > 0 && f < 3.5 && Math.abs(x * cs - z * sn) < 2;
+                });
+                if (!tank && !man) { v.position.x = tx; v.position.z = tz; }
                 
             }
         }

@@ -1,3 +1,5 @@
+import './caricamento.js';
+import { retarget, crawl } from './anim.js';
 import * as THREE from 'three';
 import { createWar2 } from './guerra2.js';
 import { createWar } from './guerra.js';
@@ -73,6 +75,7 @@ game.log('Conquista la base nemica. Trincee e alture offrono copertura.');
 let last = performance.now();
 function frame(now) {
     requestAnimationFrame(frame);
+    if (!window.pronto) { last = now; return; }
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
     game.pathBudget = 8;
@@ -86,6 +89,7 @@ function frame(now) {
         vehicles(dt);
         war.step(dt);
         updateMovement(game, dt);
+        for (const s of game.soldiers) crawl(game, s, dt);
         player.step(dt);
     }
     for (const s of game.soldiers) { animateSoldier(s, dt); s.position.y = s.userData.carried && s.userData.bedY !== undefined ? s.userData.bedY : heightAt(s.position.x, s.position.z) + (s.userData.jump || 0); }
@@ -112,6 +116,7 @@ function frame(now) {
     war2.view(dt);
     look();
     brain.view(dt);
+    for (const s of game.soldiers) retarget(s, dt);
     renderer.render(scene, cam.camera);
     for (const s of game.soldiers) s.position.y = 0; // la logica resta sul piano
 }

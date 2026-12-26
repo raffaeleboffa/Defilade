@@ -45,7 +45,7 @@ export function createWar(game) {
         if (mates.some(o => up(o) && o.userData.fear > 0.6 && d2(o.position, p) < 10)) fear += dt * 0.1;
         if (mates.some(o => up(o) && o.userData.role === 'ufficiale')) fear -= dt * 0.15; // l'ufficiale rincuora
         d.fear = THREE.MathUtils.clamp(fear, 0, 1);
-        if (d.possessed || d.carry) return;
+        if (d.possessed || d.carry || d.drag) return;
 
         const danger = d.fear > 0.15 || d.suppressed > 0;
         const far = d.path?.length && d2(d.path.at(-1), p) > 25;
@@ -198,7 +198,7 @@ export function createWar(game) {
                 const d = s.userData, r = d.rig, c = d.anim.clock, f = d.fear || 0;
                 if (!d.geared) { d.geared = true; equip(s); }
                 if (d.dead) continue;
-                if (d.downed) { r.legs[0].rotation.x += Math.sin(performance.now() / 300 + d.id) * 0.35; continue; }
+                if (d.downed) { continue; }
                 r.upper.rotation.y = !d.moving && !d.enemy ? Math.sin(c * 0.3 + d.id) * 0.12 : 0; // peso
                 r.head.rotation.x += f * 0.35;                                  // testa bassa
                 r.head.rotation.y += Math.sin(c * 1.7) * f * 0.5;               // si guarda intorno

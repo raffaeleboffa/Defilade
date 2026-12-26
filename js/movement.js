@@ -21,7 +21,12 @@ export function updateMovement(game, dt) {
         }
         for (const v of game.vehicles || []) {
             const x = s.position.x - v.position.x, z = s.position.z - v.position.z, l = Math.hypot(x, z);
-            if (l > 0.001 && l < 3.2) { sx += x / l * 3; sz += z / l * 3; }
+            const sn = Math.sin(v.rotation.y), cs = Math.cos(v.rotation.y);
+            const fwd = x * sn + z * cs, lat = x * cs - z * sn;
+            if (l < 8 && fwd > -3.5 && fwd < 7 && Math.abs(lat) < 3) {
+                const k = (lat < 0 ? -1 : 1) * 4;
+                sx += cs * k; sz -= sn * k;
+            }
         }
         let vx = 0, vz = 0;
         if (d.path) {
@@ -47,7 +52,7 @@ export function updateMovement(game, dt) {
         d.moving = !!walking && moved > 0.001;
         const low = game.world.blocked[Math.floor(s.position.x + 260) * 520 + Math.floor(s.position.z + 260)] === 2;
         d.jumpT = low ? 0.3 : Math.max(0, (d.jumpT || 0) - dt);
-        if (low && !d.jump) d.vj = 4.2;
+        if (low && d.moving && !d.jump && !(d.jumpCd > game.time)) { d.vj = 3.2; d.jumpCd = game.time + 2; }
         d.vj = (d.vj || 0) - 14 * dt;
         d.jump = Math.max(0, (d.jump || 0) + d.vj * dt);
         if (d.moving) {

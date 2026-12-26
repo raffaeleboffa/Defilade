@@ -86,7 +86,7 @@ function attachSoldierModel(root, modelBody, body, team) {
     bounds.setFromObject(model);
     model.position.set(-(bounds.min.x + bounds.max.x) / 2, -bounds.min.y, -(bounds.min.z + bounds.max.z) / 2);
     // The GLB faces -Z while the game rig and navigation use +Z as forward.
-    model.rotation.y = Math.PI;
+    model.rotation.y = 0;
     const teamTint = team === 'blue' ? 0xe1e8d7 : 0xe9d2bd;
     const bones = new Map();
     const modelMaterials = [];
@@ -117,7 +117,7 @@ function attachSoldierModel(root, modelBody, body, team) {
     if (idle) { idle.play(); modelBody.userData.activeAction = idle; }
     const rig = root.userData.rig;
     const weaponSocket = bones.get('Spine1') || bones.get('Spine2');
-    if (rig?.rifle && weaponSocket) {
+    if (false) {
         rig.rifle.scale.setScalar(0.36);
         weaponSocket.add(rig.rifle);
         rig.rifle.position.set(0, -0.09, -0.08);
@@ -244,7 +244,7 @@ export function animateSoldier(s, dt) {
     const d = s.userData, r = d.rig, a = d.anim;
     const lying = d.downed || d.dead, moving = (d.moving || d.follow?.userData.moving) && !lying;
     const ease = (k, to, speed) => a[k] += (to - a[k]) * Math.min(1, dt * speed);
-    ease('prone', !lying && !moving && !d.guard && ((d.enemy && !d.inCover && !d.possessed) || (d.suppressed > 0 && d.id % 3 === 0)) ? 1 : 0, 5);
+    ease('prone', !lying && !moving && !d.guard && ((d.enemy && !d.inCover && !d.possessed) || (d.suppressed > 0 && d.id % 3 === 0)) ? 1 : 0, 3.5);
     ease('crouch', !lying && !moving && (d.inCover ? d.fireCd > 0.18 : d.enemy) ? (1 - a.prone) * (d.inCover ? 1.3 : 1) : 0, 7);
     a.fall = lying ? Math.min(1, a.fall + dt * (0.5 + a.fall * 4)) : Math.max(0, a.fall - dt * 2);
     if (d.crouching && !lying) a.crouch = 1;
@@ -338,102 +338,6 @@ export function animateSoldier(s, dt) {
     a.hit = a.fall >= 1 ? (a.hit || 0) + dt : 0;
     const bounce = a.hit ? Math.abs(Math.sin(a.hit * 14)) * Math.exp(-a.hit * 6) : 0;
     r.body.position.y += (d.air || 0) + bounce * 0.2;
-    if (r.modelBody.visible) {
-        r.modelBody.position.copy(r.body.position);
-        r.modelBody.rotation.copy(r.body.rotation);
-        r.modelBody.position.y -= c * 0.22;
-        const actions = r.modelBody.userData.actions;
-        const desiredName = lying || p > 0.65 ? 'bind' : d.signal > 0 ? 'wave' : moving ? (d.sprint || d.speed > 4.5 ? 'run' : 'walk') : 'idle';
-        const nextAction = actions?.get(desiredName) || actions?.get('idle');
-        if (nextAction && nextAction !== r.modelBody.userData.activeAction) {
-            const previous = r.modelBody.userData.activeAction;
-            nextAction.reset().fadeIn(0.18).play();
-            previous?.fadeOut(0.18);
-            r.modelBody.userData.activeAction = nextAction;
-        }
-        if (nextAction) {
-            const pace = Math.max(0.72, d.speed || 2.8);
-            nextAction.timeScale = desiredName === 'run'
-                ? THREE.MathUtils.clamp(pace / 4.8 * 1.22, 0.95, 1.55)
-                : desiredName === 'walk' ? THREE.MathUtils.clamp(pace / 2.8, 0.78, 1.35) : 1;
-        }
-        // Start every frame from the GLB's rest pose before evaluating its clip.
-        // This lets the gameplay poses layer on top without joints slowly drifting.
-        for (const [name, rotation] of r.modelBody.userData.restRotations || []) {
-            const joint = r.modelBody.userData.bones.get(name);
-            if (joint) joint.rotation.copy(rotation);
-        }
-        r.modelBody.userData.mixer?.update(dt);
-
-        // Layer combat and interaction poses over the authored GLB motion.
-        const bones = r.modelBody.userData.bones;
-        const bone = name => bones?.get(name);
-        const turn = (name, x = 0, y = 0, z = 0) => {
-            const joint = bone(name);
-            if (joint) { joint.rotation.x += x; joint.rotation.y += y; joint.rotation.z += z; }
-        };
-        const waving = d.signal > 0;
-        const throwing = d.throwT > 0;
-        const crouch = Math.max(c, d.crouching ? 1 : 0, d.guard ? 0.75 : 0);
-        if (!waving) {
-            // Mixamo arm bones point out from the shoulders; mirrored Z bends bring both hands to the rifle.
-            turn('RightArm', 0, 0, -0.72);
-            turn('RightForeArm', 0, 0, -0.95);
-            turn('LeftArm', 0, 0, 0.72);
-            turn('LeftForeArm', 0, 0, 0.95);
-        }
-        if (!lying && p < 0.65) {
-            turn('LeftUpLeg', -0.48 * crouch);
-            turn('RightUpLeg', -0.48 * crouch);
-            turn('LeftLeg', 0.92 * crouch);
-            turn('RightLeg', 0.92 * crouch);
-            turn('Spine', 0.12 * crouch);
-        }
-        if (d.kneel && !lying) {
-            turn('LeftUpLeg', -0.46);
-            turn('LeftLeg', 1.08);
-            turn('RightUpLeg', -0.12);
-            turn('RightLeg', 0.18);
-        }
-        if (throwing) {
-            const windup = THREE.MathUtils.clamp(d.throwT / 0.6, 0, 1);
-            turn('RightArm', 0, 0, -1.15 - windup * 0.32);
-            turn('RightForeArm', 0, 0, -1.05 - windup * 0.24);
-        }
-        if (d.healing) { turn('LeftArm', 0, 0, 0.25); turn('LeftForeArm', 0, 0, 0.55); turn('Spine', 0.22); }
-        if (d.fireCd > 1.4 && !waving) {
-            turn('LeftForeArm', 0, 0, 0.28 + Math.sin(a.clock * 5) * 0.12);
-            turn('Head', 0.2);
-        }
-        if (d.carry) { turn('LeftArm', 0, 0, 0.12); turn('RightArm', 0, 0, -0.12); }
-        if (d.hammer) {
-            turn('RightArm', 0, 0, -0.35 - Math.abs(Math.sin(a.clock * 4)) * 0.7);
-            turn('RightForeArm', 0, 0, -0.6);
-        }
-        if (d.suppressed > 0) turn('Spine2', 0.1, 0, d.id % 2 ? 0.08 : -0.08);
-        if (d.enemy || d.inCover) turn('Spine2', -0.08 - d.recoil * 0.08);
-        if (d.jump > 0.05) {
-            const jump = Math.min(1, d.jump * 0.45);
-            turn('LeftUpLeg', -0.38 * jump); turn('RightUpLeg', -0.38 * jump);
-            turn('LeftLeg', 0.62 * jump); turn('RightLeg', 0.62 * jump);
-            turn('LeftArm', 0, 0, 0.2 * jump); turn('RightArm', 0, 0, -0.2 * jump);
-        }
-        if (!moving && !d.enemy && !d.hy) turn('Head', 0, Math.sin(a.clock * 0.35 + d.id) * 0.2);
-        if (d.hy) turn('Head', 0, d.hy);
-        if (d.recoil > 0) turn('RightForeArm', d.recoil * 0.16);
-        if (d.resting && !d.enemy && !d.kneel) {
-            turn('LeftUpLeg', -0.8); turn('LeftLeg', 1.3);
-            turn('Spine', 0.16); turn('Head', 0, Math.sin(a.clock * 0.3 + d.id) * 0.7);
-        }
-        for (const material of r.modelBody.userData.modelMaterials || []) {
-            material.emissive.setRGB(d.hitFlash * 0.25, 0, 0);
-        }
-        const weaponSocket = r.modelBody.userData.weaponSocket;
-        if (weaponSocket && !lying && r.rifle.parent === weaponSocket) {
-            r.rifle.position.set(0, d.carry ? -0.14 : -0.09, d.carry ? -0.04 : -0.08 + d.recoil * 0.02);
-            r.rifle.rotation.set(d.carry ? -0.28 : d.recoil * 0.14, Math.PI, !moving && d.fireCd > 1.4 ? 0.05 : 0);
-        }
-    }
     if (d.air > 0) for (let i = 0; i < 2; i++) { r.arms[i].rotation.x += Math.sin(a.clock * 9 + i * 3); r.legs[i].rotation.x += Math.cos(a.clock * 9 + i * 3) * 0.6; }
     // il fucile cade a terra
     if (lying) {

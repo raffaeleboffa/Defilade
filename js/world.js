@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { buildTrenches, TW, TD } from './trincee.js';
-import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
 import { MAP_SIZE, HALF, BASES, BASE_RADIUS } from './config.js';
 
 export const cellOf = v => Math.floor(v + HALF);
@@ -222,18 +221,13 @@ export function buildWorld(scene) {
         groundMaterial.map = configureSoilTexture(texture);
         groundMaterial.needsUpdate = true;
     });
-    const exrLoader = new EXRLoader();
-    exrLoader.load(`${soilPath}farm_soil_nor_gl_2k.exr`, texture => {
-        groundMaterial.normalMap = configureSoilTexture(texture);
-        groundMaterial.normalScale.set(0.35, 0.35);
-        groundMaterial.needsUpdate = true;
-    });
-    exrLoader.load(`${soilPath}farm_soil_rough_2k.exr`, texture => {
-        groundMaterial.roughnessMap = configureSoilTexture(texture);
+    new THREE.TextureLoader().load(`${soilPath}farm_soil_disp_2k.png`, texture => {
+        groundMaterial.bumpMap = configureSoilTexture(texture);
+        groundMaterial.bumpScale = 0.035;
         groundMaterial.needsUpdate = true;
     });
 
-    const loadSurface = (surface, slug, roughExt, repeat = 1) => {
+    const loadSurface = (surface, slug, repeat = 1, hasJpgRoughness = true) => {
         const targets = TEXTURE_TARGETS[surface];
         const configure = texture => {
             texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
@@ -245,23 +239,22 @@ export function buildWorld(scene) {
             texture.colorSpace = THREE.SRGBColorSpace;
             for (const material of targets) { material.map = configure(texture); material.needsUpdate = true; }
         });
-        exrLoader.load(`./assets/textures/${slug}/${slug}_nor_gl_2k.exr`, texture => {
+        new THREE.TextureLoader().load(`./assets/textures/${slug}/${slug}_disp_2k.png`, texture => {
             for (const material of targets) {
-                material.normalMap = configure(texture);
-                material.normalScale.set(surface === 'fabric' ? 0.22 : 0.45, surface === 'fabric' ? 0.22 : 0.45);
+                material.bumpMap = configure(texture);
+                material.bumpScale = surface === 'fabric' ? 0.012 : 0.035;
                 material.needsUpdate = true;
             }
         });
-        const roughPath = `./assets/textures/${slug}/${slug}_rough_2k.${roughExt}`;
-        const setRoughness = texture => {
-            for (const material of targets) { material.roughnessMap = configure(texture); material.needsUpdate = true; }
-        };
-        if (roughExt === 'exr') exrLoader.load(roughPath, setRoughness);
-        else new THREE.TextureLoader().load(roughPath, setRoughness);
+        if (hasJpgRoughness) {
+            new THREE.TextureLoader().load(`./assets/textures/${slug}/${slug}_rough_2k.jpg`, texture => {
+                for (const material of targets) { material.roughnessMap = configure(texture); material.needsUpdate = true; }
+            });
+        }
     };
-    loadSurface('concrete', 'concrete_floor_01', 'jpg');
-    loadSurface('rock', 'rock_01', 'jpg');
-    loadSurface('wood', 'wood_planks', 'exr', 2);
+    loadSurface('concrete', 'concrete_floor_01');
+    loadSurface('rock', 'rock_01');
+    loadSurface('wood', 'wood_planks', 2, false);
 
     // Book Pattern is a layered olive fabric; its first color layer works for
     // cloth props, while the normal/roughness maps add weave detail to uniforms.
@@ -270,9 +263,9 @@ export function buildWorld(scene) {
         texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
         for (const material of TEXTURE_TARGETS.fabric) { material.map = texture; material.needsUpdate = true; }
     });
-    exrLoader.load('./assets/textures/book_pattern/book_pattern_nor_gl_2k.exr', texture => {
+    new THREE.TextureLoader().load('./assets/textures/book_pattern/book_pattern_disp_2k.png', texture => {
         texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-        for (const material of TEXTURE_TARGETS.fabric) { material.normalMap = texture; material.normalScale.set(0.22, 0.22); material.needsUpdate = true; }
+        for (const material of TEXTURE_TARGETS.fabric) { material.bumpMap = texture; material.bumpScale = 0.012; material.needsUpdate = true; }
     });
     new THREE.TextureLoader().load('./assets/textures/book_pattern/book_pattern_rough_2k.jpg', texture => {
         texture.wrapS = texture.wrapT = THREE.RepeatWrapping;

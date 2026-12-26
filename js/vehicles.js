@@ -1,7 +1,6 @@
 import { createNavigation } from './navigation.js';
 import { trenchDist } from './world.js';
 import * as THREE from 'three';
-import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
 import { BASES } from './config.js';
 import { heightAt } from './world.js';
 import { damage } from './combat.js';
@@ -82,8 +81,8 @@ export function createVehicles(game) {
         texture.colorSpace = THREE.SRGBColorSpace;
         for (const paint of paintMaterials) { paint.map = configureMetal(texture); paint.needsUpdate = true; }
     });
-    new EXRLoader().load(`${metalPath}nor_gl_2k.exr`, texture => {
-        for (const paint of paintMaterials) { paint.normalMap = configureMetal(texture); paint.normalScale.set(0.28, 0.28); paint.needsUpdate = true; }
+    new THREE.TextureLoader().load(`${metalPath}disp_2k.png`, texture => {
+        for (const paint of paintMaterials) { paint.bumpMap = configureMetal(texture); paint.bumpScale = 0.025; paint.needsUpdate = true; }
     });
     new THREE.TextureLoader().load(`${metalPath}rough_2k.jpg`, texture => {
         for (const paint of paintMaterials) { paint.roughnessMap = configureMetal(texture); paint.needsUpdate = true; }

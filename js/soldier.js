@@ -1,7 +1,7 @@
 import { heightAt } from './world.js';
 import * as THREE from 'three';
-import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinnedModel } from 'three/addons/utils/SkeletonUtils.js';
 import { SOLDIER, MAP_SIZE } from './config.js';
 import { cellOf } from './world.js';
 
@@ -39,9 +39,9 @@ function teamCamo(colors) {
 }
 const TEAM = { blue: teamCamo(['#5d6b43', '#39462c', '#837a54', '#252b1e']), red: teamCamo(['#8b7350', '#5d4230', '#ab9770', '#3b2c22']) };
 const fabricPath = './assets/textures/book_pattern/';
-const fabricNormal = new EXRLoader().load(`${fabricPath}book_pattern_nor_gl_2k.exr`);
+const fabricBump = new THREE.TextureLoader().load(`${fabricPath}book_pattern_disp_2k.png`);
 const fabricRoughness = new THREE.TextureLoader().load(`${fabricPath}book_pattern_rough_2k.jpg`);
-for (const texture of [fabricNormal, fabricRoughness]) texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+for (const texture of [fabricBump, fabricRoughness]) texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
 const FACES = [0, 1, 2, 3].map(n => {
     const c = document.createElement('canvas'); c.width = 256; c.height = 128;
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 256, 128);
@@ -64,9 +64,11 @@ const G = { thigh: lathe([[0, -0.25], [0.07, -0.23], [0.085, -0.1], [0.118, 0.08
     helmet: lathe([[0.19, -0.03], [0.202, -0.005], [0.18, 0.06], [0.125, 0.14], [0, 0.175]]), blood: new THREE.CircleGeometry(0.8, 18) };
 
 let soldierTemplate = null;
+let soldierClips = [];
 const pendingSoldierModels = [];
 new GLTFLoader().load('./assets/soldier.glb', gltf => {
     soldierTemplate = gltf.scene;
+    soldierClips = gltf.animations || [];
     for (const attach of pendingSoldierModels.splice(0)) attach();
 }, undefined, error => console.warn('Impossibile caricare assets/soldier.glb; uso il modello procedurale.', error));
 
@@ -75,7 +77,7 @@ function attachSoldierModel(root, modelBody, body, team) {
         pendingSoldierModels.push(() => attachSoldierModel(root, modelBody, body, team));
         return;
     }
-    const model = soldierTemplate.clone(true);
+    const model = cloneSkinnedModel(soldierTemplate);
     const bounds = new THREE.Box3().setFromObject(model);
     const size = bounds.getSize(new THREE.Vector3());
     const targetHeight = 2.05;
@@ -83,8 +85,13 @@ function attachSoldierModel(root, modelBody, body, team) {
     model.updateMatrixWorld(true);
     bounds.setFromObject(model);
     model.position.set(-(bounds.min.x + bounds.max.x) / 2, -bounds.min.y, -(bounds.min.z + bounds.max.z) / 2);
+    // The GLB faces -Z while the game rig and navigation use +Z as forward.
+    model.rotation.y = Math.PI;
     const teamTint = team === 'blue' ? 0xe1e8d7 : 0xe9d2bd;
+    const bones = new Map();
+    const modelMaterials = [];
     model.traverse(object => {
+        if (object.isBone) bones.set(object.name, object);
         if (!object.isMesh) return;
         object.castShadow = true;
         object.receiveShadow = true;
@@ -92,11 +99,31 @@ function attachSoldierModel(root, modelBody, body, team) {
         const tintMaterial = material => {
             const copy = material.clone();
             copy.color.multiply(new THREE.Color(teamTint));
+            modelMaterials.push(copy);
             return copy;
         };
         object.material = Array.isArray(object.material) ? object.material.map(tintMaterial) : tintMaterial(object.material);
     });
     modelBody.add(model);
+    const mixer = new THREE.AnimationMixer(model);
+    const actions = new Map(soldierClips.map(clip => [clip.name.toLowerCase(), mixer.clipAction(clip)]));
+    modelBody.userData.mixer = mixer;
+    modelBody.userData.actions = actions;
+    modelBody.userData.bones = bones;
+    modelBody.userData.restRotations = new Map([...bones].map(([name, bone]) => [name, bone.rotation.clone()]));
+    modelBody.userData.modelMaterials = modelMaterials;
+    modelBody.userData.activeAction = null;
+    const idle = actions.get('idle');
+    if (idle) { idle.play(); modelBody.userData.activeAction = idle; }
+    const rig = root.userData.rig;
+    const weaponSocket = bones.get('Spine1') || bones.get('Spine2');
+    if (rig?.rifle && weaponSocket) {
+        rig.rifle.scale.setScalar(0.36);
+        weaponSocket.add(rig.rifle);
+        rig.rifle.position.set(0, -0.09, -0.08);
+        rig.rifle.rotation.set(0, Math.PI, 0);
+        modelBody.userData.weaponSocket = weaponSocket;
+    }
     modelBody.visible = true;
     body.visible = false;
 }
@@ -108,8 +135,8 @@ export function createSoldier(scene, team, id, x, z, facing) {
     const uni = mat(cu), gear = mat(cg), skin = mat([0xc09070, 0xa87455, 0xd6a988, 0x7a5038][id % 4]), dark = mat(0x1d1e1a);
     uni.map = TEAM[team]; uni.color.set(0xffffff);
     for (const cloth of [uni, gear]) {
-        cloth.normalMap = fabricNormal;
-        cloth.normalScale.set(0.2, 0.2);
+        cloth.bumpMap = fabricBump;
+        cloth.bumpScale = 0.012;
         cloth.roughnessMap = fabricRoughness;
         cloth.needsUpdate = true;
     }
@@ -118,7 +145,6 @@ export function createSoldier(scene, team, id, x, z, facing) {
     const root = new THREE.Group(), body = new THREE.Group(), modelBody = new THREE.Group();
     root.add(body, modelBody);
     modelBody.visible = false;
-    attachSoldierModel(root, modelBody, body, team);
     const group = (p, x, y, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
     const part = (p, geo, m, x, y, z, s) => {
         const o = new THREE.Mesh(geo, m);
@@ -182,7 +208,7 @@ export function createSoldier(scene, team, id, x, z, facing) {
     if (role === 'medico') { bit(upper, white, -0.34, 0.42, 0, [0.04, 0.2, 0.2]); bit(head, white, 0, 0.21, 0, [0.14, 0.03, 0.14]); bit(head, red, 0, 0.23, 0, [0.12, 0.02, 0.04]); bit(head, red, 0, 0.23, 0, [0.04, 0.02, 0.12]); }
     if (role === 'cecchino') { bit(rifle, dark, 0, 0, 0.8, [0.04, 0.04, 0.6]); bit(head, uni, 0, 0.14, -0.08, [0.42, 0.14, 0.4]); }
     if (role === 'mitragliere') { bit(rifle, dark, 0, 0, 0.6, [0.1, 0.1, 0.45]); bit(rifle, gear, 0, -0.18, 0.1, [0.18, 0.2, 0.2]); }
-    if (role === 'anticarro') bit(upper, gear, 0.1, 0.55, -0.4, [0.16, 0.16, 1.15]);
+    if (role === 'anticarro') part(rifle, G.box, gear, 0, 0.15, -0.12, [0.16, 0.16, 1.15]);
     if (role === 'granatiere') for (const k of [-1, 0, 1]) bit(upper, dark, k * 0.13, 0.08, 0.26, [0.09, 0.12, 0.09]);
     if (role === 'ufficiale') { bit(head, red, 0, 0.17, 0, [0.3, 0.08, 0.3]); for (const k of [-1, 1]) bit(upper, mat(0xd9b64a), k * 0.27, 0.66, 0, [0.12, 0.03, 0.12]); }
     if (role === 'geniere') { bit(upper, mat(0x8a6a3a), -0.18, 0.3, -0.4, [0.05, 0.65, 0.05]); bit(upper, dark, -0.18, 0.66, -0.4, [0.18, 0.16, 0.04]); }
@@ -209,6 +235,7 @@ export function createSoldier(scene, team, id, x, z, facing) {
         inCover: false, coverPoint: null, coverKey: undefined, selected: false,
         anim: { clock: id, crouch: 0, prone: 0, fall: 0 },
         rig: { small, flash, body, modelBody, legs, knees, upper, head, arms, elbows, rifle, blood, materials } };
+    attachSoldierModel(root, modelBody, body, team);
     scene.add(root);
     return root;
 }
@@ -252,7 +279,7 @@ export function animateSoldier(s, dt) {
         const j = Math.min(1, d.jump || 0);
         for (let i = 0; i < 2; i++) { r.legs[i].rotation.x -= j * (i ? 0.5 : 1.1); r.knees[i].rotation.x += j * 1.3; }
     }
-    r.rifle.position.set(0.08 + f * 0.6, 0.36 + p * 0.55, 0.42 - p * 0.3 - d.recoil * 0.12);
+    if (!r.modelBody.visible) r.rifle.position.set(0.08 + f * 0.6, 0.36 + p * 0.55, 0.42 - p * 0.3 - d.recoil * 0.12);
     // caduta: avanti o indietro secondo il soldato
     const dir = d.fallDir ?? -1;
     r.body.rotation.set(p * Math.PI / 2 + dir * f * Math.PI / 2, 0, d.dead ? f * ((d.id % 5) - 2) * 0.12 : 0);
@@ -315,17 +342,114 @@ export function animateSoldier(s, dt) {
         r.modelBody.position.copy(r.body.position);
         r.modelBody.rotation.copy(r.body.rotation);
         r.modelBody.position.y -= c * 0.22;
-        if (moving) r.modelBody.position.y += Math.abs(Math.sin(a.clock)) * 0.045;
-        if (r.flash.visible) r.modelBody.rotation.x -= 0.025;
+        const actions = r.modelBody.userData.actions;
+        const desiredName = lying || p > 0.65 ? 'bind' : d.signal > 0 ? 'wave' : moving ? (d.sprint || d.speed > 4.5 ? 'run' : 'walk') : 'idle';
+        const nextAction = actions?.get(desiredName) || actions?.get('idle');
+        if (nextAction && nextAction !== r.modelBody.userData.activeAction) {
+            const previous = r.modelBody.userData.activeAction;
+            nextAction.reset().fadeIn(0.18).play();
+            previous?.fadeOut(0.18);
+            r.modelBody.userData.activeAction = nextAction;
+        }
+        if (nextAction) {
+            const pace = Math.max(0.72, d.speed || 2.8);
+            nextAction.timeScale = desiredName === 'run'
+                ? THREE.MathUtils.clamp(pace / 4.8 * 1.22, 0.95, 1.55)
+                : desiredName === 'walk' ? THREE.MathUtils.clamp(pace / 2.8, 0.78, 1.35) : 1;
+        }
+        // Start every frame from the GLB's rest pose before evaluating its clip.
+        // This lets the gameplay poses layer on top without joints slowly drifting.
+        for (const [name, rotation] of r.modelBody.userData.restRotations || []) {
+            const joint = r.modelBody.userData.bones.get(name);
+            if (joint) joint.rotation.copy(rotation);
+        }
+        r.modelBody.userData.mixer?.update(dt);
+
+        // Layer combat and interaction poses over the authored GLB motion.
+        const bones = r.modelBody.userData.bones;
+        const bone = name => bones?.get(name);
+        const turn = (name, x = 0, y = 0, z = 0) => {
+            const joint = bone(name);
+            if (joint) { joint.rotation.x += x; joint.rotation.y += y; joint.rotation.z += z; }
+        };
+        const waving = d.signal > 0;
+        const throwing = d.throwT > 0;
+        const crouch = Math.max(c, d.crouching ? 1 : 0, d.guard ? 0.75 : 0);
+        if (!waving) {
+            // Mixamo arm bones point out from the shoulders; mirrored Z bends bring both hands to the rifle.
+            turn('RightArm', 0, 0, -0.72);
+            turn('RightForeArm', 0, 0, -0.95);
+            turn('LeftArm', 0, 0, 0.72);
+            turn('LeftForeArm', 0, 0, 0.95);
+        }
+        if (!lying && p < 0.65) {
+            turn('LeftUpLeg', -0.48 * crouch);
+            turn('RightUpLeg', -0.48 * crouch);
+            turn('LeftLeg', 0.92 * crouch);
+            turn('RightLeg', 0.92 * crouch);
+            turn('Spine', 0.12 * crouch);
+        }
+        if (d.kneel && !lying) {
+            turn('LeftUpLeg', -0.46);
+            turn('LeftLeg', 1.08);
+            turn('RightUpLeg', -0.12);
+            turn('RightLeg', 0.18);
+        }
+        if (throwing) {
+            const windup = THREE.MathUtils.clamp(d.throwT / 0.6, 0, 1);
+            turn('RightArm', 0, 0, -1.15 - windup * 0.32);
+            turn('RightForeArm', 0, 0, -1.05 - windup * 0.24);
+        }
+        if (d.healing) { turn('LeftArm', 0, 0, 0.25); turn('LeftForeArm', 0, 0, 0.55); turn('Spine', 0.22); }
+        if (d.fireCd > 1.4 && !waving) {
+            turn('LeftForeArm', 0, 0, 0.28 + Math.sin(a.clock * 5) * 0.12);
+            turn('Head', 0.2);
+        }
+        if (d.carry) { turn('LeftArm', 0, 0, 0.12); turn('RightArm', 0, 0, -0.12); }
+        if (d.hammer) {
+            turn('RightArm', 0, 0, -0.35 - Math.abs(Math.sin(a.clock * 4)) * 0.7);
+            turn('RightForeArm', 0, 0, -0.6);
+        }
+        if (d.suppressed > 0) turn('Spine2', 0.1, 0, d.id % 2 ? 0.08 : -0.08);
+        if (d.enemy || d.inCover) turn('Spine2', -0.08 - d.recoil * 0.08);
+        if (d.jump > 0.05) {
+            const jump = Math.min(1, d.jump * 0.45);
+            turn('LeftUpLeg', -0.38 * jump); turn('RightUpLeg', -0.38 * jump);
+            turn('LeftLeg', 0.62 * jump); turn('RightLeg', 0.62 * jump);
+            turn('LeftArm', 0, 0, 0.2 * jump); turn('RightArm', 0, 0, -0.2 * jump);
+        }
+        if (!moving && !d.enemy && !d.hy) turn('Head', 0, Math.sin(a.clock * 0.35 + d.id) * 0.2);
+        if (d.hy) turn('Head', 0, d.hy);
+        if (d.recoil > 0) turn('RightForeArm', d.recoil * 0.16);
+        if (d.resting && !d.enemy && !d.kneel) {
+            turn('LeftUpLeg', -0.8); turn('LeftLeg', 1.3);
+            turn('Spine', 0.16); turn('Head', 0, Math.sin(a.clock * 0.3 + d.id) * 0.7);
+        }
+        for (const material of r.modelBody.userData.modelMaterials || []) {
+            material.emissive.setRGB(d.hitFlash * 0.25, 0, 0);
+        }
+        const weaponSocket = r.modelBody.userData.weaponSocket;
+        if (weaponSocket && !lying && r.rifle.parent === weaponSocket) {
+            r.rifle.position.set(0, d.carry ? -0.14 : -0.09, d.carry ? -0.04 : -0.08 + d.recoil * 0.02);
+            r.rifle.rotation.set(d.carry ? -0.28 : d.recoil * 0.14, Math.PI, !moving && d.fireCd > 1.4 ? 0.05 : 0);
+        }
     }
     if (d.air > 0) for (let i = 0; i < 2; i++) { r.arms[i].rotation.x += Math.sin(a.clock * 9 + i * 3); r.legs[i].rotation.x += Math.cos(a.clock * 9 + i * 3) * 0.6; }
     // il fucile cade a terra
     if (lying) {
-        if (r.rifle.parent !== s) s.add(r.rifle);
+        if (r.rifle.parent !== s) s.attach(r.rifle);
         r.rifle.position.set(0.55 + f * 0.2, 0.08 + (1 - f), 0.35);
         r.rifle.rotation.set(0, 0.5 + (d.id % 5) * 0.5, Math.PI / 2);
-    } else if (r.rifle.parent !== r.upper) r.upper.add(r.rifle);
-    if (!lying && d.carry) { r.rifle.position.set(0.1, 0.35, -0.42); r.rifle.rotation.set(-1.2, 0, 0.5); }
+    } else {
+        const weaponHome = r.modelBody.visible ? r.modelBody.userData.weaponSocket : r.upper;
+        if (weaponHome && r.rifle.parent !== weaponHome) weaponHome.attach(r.rifle);
+        if (r.modelBody.visible && weaponHome) {
+            r.rifle.position.set(0, d.carry ? -0.14 : -0.09, d.carry ? -0.04 : -0.08 + d.recoil * 0.02);
+            r.rifle.rotation.set(d.carry ? -0.28 : d.recoil * 0.14, Math.PI, 0);
+        } else if (d.carry) {
+            r.rifle.position.set(0.1, 0.35, -0.42); r.rifle.rotation.set(-1.2, 0, 0.5);
+        }
+    }
     for (const m of r.materials) m.emissive.setRGB(d.hitFlash * 0.5, 0, 0);
 }
 

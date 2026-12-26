@@ -91,6 +91,7 @@ export function kill(game, s, source) {
     d.inCover = false;
     releaseCover(game, s);
     d.rig.materials.forEach(m => m.color.multiplyScalar(0.6));
+    d.rig.modelBody?.userData.modelMaterials?.forEach(m => m.color.multiplyScalar(0.6));
     game.stats[d.team].lost++;
     if (source) game.stats[source.userData.team].kills++;
     game.log(`${label(d)} è caduto.`, 'bad');

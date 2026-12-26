@@ -80,6 +80,8 @@ export function createPlayer(game) {
             d.manual = true; d.order = null; d.path = null;
             me.rotation.y = yaw;
             d.crouching = !!keys[' '];
+            d.sprint = !!keys.shift && !d.crouching;
+            d.speed = d.crouching ? 1.6 : d.sprint ? 6 : 3.5;
             d.fireCd = wait; wait -= dt;
             const f = (keys.w ? 1 : 0) - (keys.s ? 1 : 0), r = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
             const len = Math.hypot(f, r);
